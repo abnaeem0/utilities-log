@@ -24,15 +24,17 @@ main{max-width:520px;margin:0 auto}
 header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0 12px}
 h1{font-size:20px;margin:0;letter-spacing:-.01em}
 h2{font-size:15px;margin:0 0 10px;font-weight:650}
-.date{display:flex;flex-direction:column;align-items:flex-end;font-size:12px;color:var(--mute)}
-.date input{font:inherit;font-size:16px;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.when input{width:100%;font:inherit;font-size:16px;font-weight:600;color:var(--ink);background:var(--bg);border:2px solid var(--line);border-radius:10px;padding:8px;margin-top:3px;min-height:44px}
+#nightof{display:block;font-size:22px;letter-spacing:-.01em;margin:0 0 10px}
+.when.past{border-color:var(--warn);background:var(--warn-bg)}
+.pastnote{color:var(--warn);font-weight:600;font-size:14px;margin:-6px 0 8px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 label.f{display:block;min-width:0}
 label.f>span{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-bottom:4px}
 .f input{width:100%;font:inherit;font-size:22px;font-variant-numeric:tabular-nums;font-weight:600;color:var(--ink);
   background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:10px 10px;min-height:52px}
-.f input:focus,textarea:focus,.date input:focus{outline:none;border-color:var(--accent)}
+.f input:focus,textarea:focus,.when input:focus{outline:none;border-color:var(--accent)}
 .f.warn input{border-color:var(--warn);background:var(--warn-bg)}
 .f.bad input{border-color:var(--bad);background:var(--bad-bg)}
 .reg{display:inline-block;background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:1px 7px;font-size:12px;margin-left:4px}
@@ -90,12 +92,17 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0
 
 <!-- Entry form -->
 <section id="app" hidden>
-  <header>
-    <h1>Meter Log</h1>
-    <label class="date">Reading for
-      <input type="date" id="date">
-    </label>
-  </header>
+  <header><h1>Meter Log</h1></header>
+
+  <div class="card when" id="when">
+    <span class="small">Reading for the night of</span>
+    <strong id="nightof"></strong>
+    <div id="past" class="pastnote" hidden>This is not tonight. <button class="linkbtn" id="btoday" type="button">Back to tonight</button></div>
+    <div class="pair">
+      <label class="small">Change date<input type="date" id="date"></label>
+      <label class="small">Time meters were read<input type="time" id="time"></label>
+    </div>
+  </div>
 
   <div id="msg" class="msg info" role="status">Loading…</div>
 
@@ -119,7 +126,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0
   </div>
 
   <div class="card">
-    <h2>Rooms occupied tonight</h2>
+    <h2 id="rh">Rooms occupied tonight</h2>
     <div class="rooms f" id="f-rooms">
       <button type="button" id="rminus" aria-label="One fewer">−</button>
       <input id="rooms" inputmode="numeric" autocomplete="off" aria-label="Rooms occupied tonight">
@@ -168,7 +175,7 @@ var LABEL = {m1p:'Meter 1 peak (5)', m1o:'Meter 1 off-peak (6)', m2p:'Meter 2 pe
 var MAX_ROOMS = 30;
 var CFG_KEY = 'meterlog.cfg', DRAFT = 'meterlog.draft.';
 var $ = function(id){ return document.getElementById(id); };
-var cfg = null, st = null, busy = false, uploading = 0;
+var cfg = null, st = null, busy = false, uploading = 0, timeTouched = false;
 
 /* ---------- storage ---------- */
 function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
@@ -193,7 +200,7 @@ function loadCfg(){
 
 /* ---------- dates (always Pakistan time) ---------- */
 function pkParts(d){
-  var p = {}; new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Karachi', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', hourCycle:'h23'})
+  var p = {}; new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Karachi', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'})
     .formatToParts(d).forEach(function(x){ p[x.type] = x.value; });
   return p;
 }
@@ -204,6 +211,8 @@ function defaultDate(){ // a reading typed in after midnight still belongs to th
 }
 function dayDiff(a,b){ var x=a.split('-'), y=b.split('-'); return Math.round((Date.UTC(+y[0],y[1]-1,+y[2]) - Date.UTC(+x[0],x[1]-1,+x[2]))/864e5); }
 function nice(ds){ var a = ds.split('-'); return new Date(Date.UTC(+a[0],a[1]-1,+a[2])).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}); }
+function nowHM(){ var p = pkParts(new Date()); return p.hour + ':' + p.minute; }
+function niceLong(ds){ var a = ds.split('-'); return new Date(Date.UTC(+a[0],a[1]-1,+a[2])).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}); }
 function fmt(n){ return (n === null || n === undefined) ? '' : String(Math.round(n*100)/100); }
 
 /* ---------- API ---------- */
@@ -233,7 +242,7 @@ function setBusy(b){ busy = b; $('save').disabled = b; $('date').disabled = b; }
 /* ---------- drafts: nothing typed is lost if the page closes ---------- */
 function saveDraft(){
   if (!st) return;
-  var d = {rooms: $('rooms').value, note: $('note').value}; F.forEach(function(f){ d[f] = $(f).value; });
+  var d = {rooms: $('rooms').value, note: $('note').value, time: timeTouched ? $('time').value : ''}; F.forEach(function(f){ d[f] = $(f).value; });
   lsSet(DRAFT + st.date, JSON.stringify(d));
 }
 function clearOldDrafts(keep){
@@ -301,6 +310,10 @@ function render(useDraft){
   LABEL = {m1p: st.names[0]+' peak (5)', m1o: st.names[0]+' off-peak (6)', m2p: st.names[1]+' peak (5)', m2o: st.names[1]+' off-peak (6)'};
   $('rof').textContent = '';
   $('date').value = st.date;
+  var tonight = st.date === defaultDate();
+  $('nightof').textContent = niceLong(st.date);
+  $('past').hidden = tonight; $('when').className = 'card when' + (tonight ? '' : ' past');
+  $('rh').textContent = tonight ? 'Rooms occupied tonight' : 'Rooms occupied on the night of ' + nice(st.date);
   F.forEach(function(f, i){
     var p = st.prev[i];
     $('f-' + f).querySelector('.last').textContent = p ? 'Last: ' + fmt(p.value) + ' (' + nice(p.date) + ')' : 'No earlier reading';
@@ -312,6 +325,8 @@ function render(useDraft){
     F.forEach(function(f, i){ $(f).value = d ? (d[f] || '') : (e ? fmt(e.v[i]) : ''); });
     $('rooms').value = d ? (d.rooms || '') : (e && e.rooms !== null ? e.rooms : '');
     $('note').value = d ? (d.note || '') : (e ? e.note : '');
+    timeTouched = !!(d && d.time);
+    $('time').value = timeTouched ? d.time : (e && e.time ? e.time : nowHM());
     if (d) msg('info', 'Unsaved numbers from earlier are filled in. Check them and press ' + (e ? 'Update' : 'Save') + '.');
     else if (e) msg('ok', nice(st.date) + ' is already saved. Change anything and press Update.');
     else msg('', '');
@@ -339,6 +354,7 @@ function renderHist(){
     var t = document.createElement('table');
     var rows = F.map(function(f, i){ return [LABEL[f], e.v[i] === null ? '—' : fmt(e.v[i])]; });
     rows.push(['Rooms occupied', e.rooms === null ? '—' : e.rooms]);
+    if (e.time) rows.push(['Time read', e.time]);
     rows.forEach(function(r){ var tr = t.insertRow(); tr.insertCell().textContent = r[0]; tr.insertCell().textContent = r[1]; });
     item.appendChild(t);
     if (e.note){ var n = document.createElement('div'); n.className = 'small'; n.textContent = 'Note: ' + e.note; item.appendChild(n); }
@@ -370,11 +386,12 @@ function trySave(){
 }
 function doSave(c, flags){
   setBusy(true); msg('info', 'Saving…');
-  var body = {date: st.date, rooms: c.rooms, note: $('note').value.trim(), flags: flags};
+  if (!st.entry && !timeTouched) $('time').value = nowHM();
+  var body = {date: st.date, rooms: c.rooms, note: $('note').value.trim(), flags: flags, time: $('time').value};
   F.forEach(function(f){ body[f] = c.v[f]; });
   api('save', body).then(function(j){
     lsDel(DRAFT + st.date); st = j; render(true);
-    msg('ok', 'Saved ✓  ' + nice(st.date) + ' at ' + new Date().toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'}));
+    msg('ok', 'Saved ✓  Night of ' + nice(st.date) + (body.time ? ', read at ' + body.time : ''));
   }).catch(function(e){
     if (e.message !== 'key') msg('bad', 'Not saved. Check the internet and press Save again. Your numbers are still here.');
   }).then(function(){ setBusy(false); window.scrollTo({top:0, behavior:'smooth'}); });
@@ -433,6 +450,8 @@ function start(){
   $('rminus').addEventListener('click', function(){ var r = val('rooms'); $('rooms').value = Math.max(0, (isNaN(r) || r === null ? 1 : r) - 1); check(); saveDraft(); });
   $('rplus').addEventListener('click', function(){ var r = val('rooms'); $('rooms').value = Math.min(MAX_ROOMS, (isNaN(r) || r === null ? 0 : r) + 1); check(); saveDraft(); });
   $('date').addEventListener('change', function(){ if ($('date').value) load($('date').value); });
+  $('time').addEventListener('input', function(){ timeTouched = true; saveDraft(); });
+  $('btoday').addEventListener('click', function(){ load(defaultDate()); });
   $('save').addEventListener('click', trySave);
   $('cback').addEventListener('click', function(){ $('confirm').hidden = true; });
   $('bhist').addEventListener('click', function(){ var h = $('hist'); h.hidden = !h.hidden; $('bhist').textContent = h.hidden ? 'Show last 3 entries' : 'Hide entries'; });

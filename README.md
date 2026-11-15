@@ -22,6 +22,8 @@ The page itself holds no data. Readings live in your Google Sheet, and the page 
 
 Open the page around 11pm, type the four readings and the rooms occupied tonight, press **Save**.
 
+The top of the page says which night the reading is for. Until 5am it still means the night before, so a reading taken just after midnight lands on the right date. "Time meters were read" fills in by itself and can be changed if the numbers are typed in later. The sheet keeps three times per row: the time read, when the row was first saved, and when it was last saved.
+
 - Each box shows the last reading and how much it has gone up.
 - A reading that is lower than last time, far above normal, or unchanged turns amber or red and asks for confirmation. It can still be saved.
 - Empty readings are allowed, with a confirmation.
@@ -33,7 +35,7 @@ Open the page around 11pm, type the four readings and the rooms occupied tonight
 
 | Tab | What it holds |
 | --- | --- |
-| Readings | One row per day: the four readings, rooms, note, flags, photo folder link |
+| Readings | One row per night: the four readings, rooms, note, flags, photo folder link, the time the meters were read, and when the row was first saved |
 | Analysis | Units and energy cost per day and per occupied room, with outside temperature. Rebuilt automatically |
 | Settings | Access key, rates, meter names, total rooms, flag sensitivity |
 | Changes | Every correction, with old and new value |

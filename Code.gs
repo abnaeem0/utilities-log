@@ -12,7 +12,7 @@
 var TAB = { R: 'Readings', S: 'Settings', A: 'Analysis', C: 'Changes', W: 'Weather', P: 'Photos' };
 var FIELDS = ['m1p', 'm1o', 'm2p', 'm2o'];
 var R_HEAD = ['Date', 'Saved at', 'Meter 1 Peak', 'Meter 1 Off-peak', 'Meter 2 Peak', 'Meter 2 Off-peak',
-  'Rooms occupied (that night)', 'Note', 'Flags', 'Photos'];
+  'Rooms occupied (that night)', 'Note', 'Flags', 'Photos', 'Time read', 'First saved at'];
 var A_HEAD = ['Date', 'Days since last reading', 'Peak units / day', 'Off-peak units / day', 'Total units / day',
   'Energy cost Rs / day', 'Rooms occupied (night before)', 'Rooms occupied (this night)',
   'Units per occupied room', 'Rs per occupied room', 'Temp high C', 'Temp low C',
@@ -132,7 +132,7 @@ function statusFor(rows, date, s, photoCounts) {
   var entry = null;
   rows.forEach(function (r) { if (r.date === date) entry = r; });
   var hist = rows.slice(-3).reverse().map(function (r) {
-    return { date: r.date, v: r.v, rooms: r.rooms, note: r.note, flags: r.flags };
+    return { date: r.date, v: r.v, rooms: r.rooms, note: r.note, flags: r.flags, time: r.time || '' };
   });
   return {
     ok: true,
@@ -140,7 +140,7 @@ function statusFor(rows, date, s, photoCounts) {
     names: [s.name1, s.name2],
     totalRooms: s.totalRooms,
     jump: s.jump,
-    entry: entry ? { v: entry.v, rooms: entry.rooms, note: entry.note } : null,
+    entry: entry ? { v: entry.v, rooms: entry.rooms, note: entry.note, time: entry.time || '' } : null,
     prev: prevFor(rows, date),
     typical: typicalFor(rows, date),
     history: hist,
@@ -161,6 +161,22 @@ function dateStr_(v) {
   return m ? m[0] : '';
 }
 
+function timeStr_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, tz_(), 'HH:mm');
+  var m = String(v || '').match(/^([01]?\d|2[0-3]):([0-5]\d)/);
+  return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : '';
+}
+
+/** Adds the 'Time read' and 'First saved at' columns to a sheet made by an older version. */
+function ensureCols_() {
+  var sh = ss_().getSheetByName(TAB.R);
+  if (String(sh.getRange(1, 11).getValue()) !== R_HEAD[10]) {
+    sh.getRange(1, 11, 1, 2).setValues([[R_HEAD[10], R_HEAD[11]]]).setFontWeight('bold').setWrap(true);
+    sh.getRange('K:K').setNumberFormat('@');
+    sh.getRange('L:L').setNumberFormat('yyyy-mm-dd hh:mm');
+  }
+}
+
 function tab_(name, head) {
   var ss = ss_(), sh = ss.getSheetByName(name);
   if (!sh) {
@@ -179,6 +195,7 @@ function setup() {
   var r = tab_(TAB.R, R_HEAD);
   r.getRange('A:A').setNumberFormat('yyyy-mm-dd');
   r.getRange('B:B').setNumberFormat('yyyy-mm-dd hh:mm');
+  ensureCols_();
   tab_(TAB.A, A_HEAD).getRange('A:A').setNumberFormat('yyyy-mm-dd');
   tab_(TAB.C, ['Changed at', 'Reading date', 'Field', 'Old value', 'New value']);
   tab_(TAB.W, ['Date', 'High C', 'Low C']).getRange('A:A').setNumberFormat('yyyy-mm-dd');
@@ -261,7 +278,7 @@ function readRows_() {
     rows.push({
       row: i + 2, date: d,
       v: [numOrNull(r[2]), numOrNull(r[3]), numOrNull(r[4]), numOrNull(r[5])],
-      rooms: numOrNull(r[6]), note: String(r[7] || ''), flags: String(r[8] || '')
+      rooms: numOrNull(r[6]), note: String(r[7] || ''), flags: String(r[8] || ''), time: timeStr_(r[10])
     });
   });
   rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
@@ -315,9 +332,11 @@ function rebuildAnalysis() {
 
 function saveReading_(p) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.date))) throw new Error('Bad date');
+  ensureCols_();
   var sh = ss_().getSheetByName(TAB.R);
   var rows = readRows_();
   var now = new Date();
+  var time = timeStr_(p.time);
   var v = FIELDS.map(function (f) { return numOrNull(p[f]); });
   var rooms = numOrNull(p.rooms);
   var newVals = [v[0], v[1], v[2], v[3], rooms, String(p.note || ''), String(p.flags || '')]
@@ -332,13 +351,15 @@ function saveReading_(p) {
     for (var i = 0; i < 6; i++) { // values, rooms and note (flags are not logged)
       if (String(old[i]) !== String(newVals[i])) log.push([now, p.date, R_HEAD[i + 2], old[i], newVals[i]]);
     }
+    if (time !== existing.time) log.push([now, p.date, R_HEAD[10], existing.time, time]);
     if (log.length) {
       var c = ss_().getSheetByName(TAB.C);
       c.getRange(c.getLastRow() + 1, 1, log.length, 5).setValues(log);
     }
     sh.getRange(existing.row, 2, 1, 8).setValues([[now].concat(newVals)]);
+    sh.getRange(existing.row, 11).setValue(time);
   } else {
-    sh.appendRow([p.date, now].concat(newVals).concat(['']));
+    sh.appendRow([p.date, now].concat(newVals).concat(['', time, now]));
     var last = sh.getLastRow();
     if (last > 2) sh.getRange(2, 1, last - 1, R_HEAD.length).sort(1);
   }
