@@ -71,3 +71,7 @@ git push origin main:gh-pages
 A change to `index.html` is only live after the second push. A change to `Code.gs` also needs the Apps Script step above. If the page and the script are changed together, update the script first so the page never calls something the backend does not have yet.
 
 To drop the second branch, set Settings > Pages > Source to `main` / root in the GitHub repo and delete `gh-pages`.
+
+## Meter display numbers
+
+On both meters the display cycles through numbered screens. Screen **5** is the peak reading and screen **6** is the off-peak reading. The entry page shows these numbers next to each box.

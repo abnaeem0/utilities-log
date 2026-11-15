@@ -35,6 +35,7 @@ label.f>span{display:block;font-size:13px;font-weight:600;color:var(--mute);marg
 .f input:focus,textarea:focus,.date input:focus{outline:none;border-color:var(--accent)}
 .f.warn input{border-color:var(--warn);background:var(--warn-bg)}
 .f.bad input{border-color:var(--bad);background:var(--bad-bg)}
+.reg{display:inline-block;background:var(--accent);color:var(--accent-ink);border-radius:6px;padding:1px 7px;font-size:12px;margin-left:4px}
 .last{font-size:12.5px;color:var(--mute);margin-top:5px;font-variant-numeric:tabular-nums;min-height:18px}
 .hint{font-size:12.5px;margin-top:2px;min-height:18px;font-variant-numeric:tabular-nums;color:var(--ok);font-weight:600}
 .warn .hint{color:var(--warn)} .bad .hint{color:var(--bad)}
@@ -101,8 +102,8 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0
   <div class="card">
     <h2 id="n1">Meter 1</h2>
     <div class="pair">
-      <label class="f" id="f-m1p"><span>Peak</span><input id="m1p" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
-      <label class="f" id="f-m1o"><span>Off-peak</span><input id="m1o" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
+      <label class="f" id="f-m1p"><span>Peak <b class="reg">no. 5</b></span><input id="m1p" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
+      <label class="f" id="f-m1o"><span>Off-peak <b class="reg">no. 6</b></span><input id="m1o" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
     </div>
     <button class="swap" id="swap1" type="button">⇄ Swap peak and off-peak</button>
   </div>
@@ -110,8 +111,8 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0
   <div class="card">
     <h2 id="n2">Meter 2</h2>
     <div class="pair">
-      <label class="f" id="f-m2p"><span>Peak</span><input id="m2p" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
-      <label class="f" id="f-m2o"><span>Off-peak</span><input id="m2o" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
+      <label class="f" id="f-m2p"><span>Peak <b class="reg">no. 5</b></span><input id="m2p" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
+      <label class="f" id="f-m2o"><span>Off-peak <b class="reg">no. 6</b></span><input id="m2o" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
     </div>
     <button class="swap" id="swap2" type="button">⇄ Swap peak and off-peak</button>
     <button class="linkbtn" id="swapm" type="button">Entered under the wrong meter? Swap meters</button>
@@ -163,7 +164,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0
 (function(){
 'use strict';
 var F = ['m1p','m1o','m2p','m2o'];
-var LABEL = {m1p:'Meter 1 peak', m1o:'Meter 1 off-peak', m2p:'Meter 2 peak', m2o:'Meter 2 off-peak'};
+var LABEL = {m1p:'Meter 1 peak (5)', m1o:'Meter 1 off-peak (6)', m2p:'Meter 2 peak (5)', m2o:'Meter 2 off-peak (6)'};
 var CFG_KEY = 'meterlog.cfg', DRAFT = 'meterlog.draft.';
 var $ = function(id){ return document.getElementById(id); };
 var cfg = null, st = null, busy = false, uploading = 0;
@@ -296,7 +297,7 @@ function check(){
 /* ---------- render ---------- */
 function render(useDraft){
   $('n1').textContent = st.names[0]; $('n2').textContent = st.names[1];
-  LABEL = {m1p: st.names[0]+' peak', m1o: st.names[0]+' off-peak', m2p: st.names[1]+' peak', m2o: st.names[1]+' off-peak'};
+  LABEL = {m1p: st.names[0]+' peak (5)', m1o: st.names[0]+' off-peak (6)', m2p: st.names[1]+' peak (5)', m2o: st.names[1]+' off-peak (6)'};
   $('rof').textContent = 'of ' + st.totalRooms;
   $('date').value = st.date;
   F.forEach(function(f, i){
