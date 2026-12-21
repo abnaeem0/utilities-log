@@ -8,13 +8,15 @@
 
 ## Open questions
 
+- Next `Code.gs` version: move location-specific defaults (G-6 meter numbers, bill readings, rates) out of the code and into each sheet's Settings only.
+
 - Which of display 5 / 6 on the Park Road conventional meter is peak? Check against the bill.
 - Which solar registers are peak vs off-peak (1.8.1 / 1.8.2 import, 2.8.1 / 2.8.2 export)? Check against the bill.
 
 ## Decisions
 
 - Keep G-6 data; pause rather than delete. Stop its daily email and missed-reading reminder.
-- **The live Apps Script in the G-6 sheet is newer than `Code.gs` here**: it sends a daily cost email and a reminder email when a reading is missed. Copy it into the repo before any code change.
+- The live Apps Script in the G-6 sheet was newer than the repo (daily cost email, 9am missed-reading email, bill-based cost model). Copied into `Code.gs` on 21 Dec 2026; the repo is now the source of truth again.
 - **One Google Sheet per location**, same code, similar names so they are easy to search:
   - Sheet: `Meter Log - G-6 90-A` (rename the existing one), `Meter Log - Park Road`
   - Drive photo/bill folders: `Meter Log - <location> - Photos`, `Meter Log - <location> - Bills`
@@ -22,5 +24,7 @@
 - Park Road has 6 readings in total (solar 4 + conventional 2), so the code must stop assuming 4 fixed readings: readings become configurable per sheet.
 
 ## Done
+
+- Daily cost email after each full reading, 9am email if a night was missed, billing-period estimate from bill readings and rates in Settings (Nov 2026; committed 21 Dec 2026).
 
 - Logging page, Google Sheet backend, Analysis tab, photos, swap and correction, home-screen install (G-6).

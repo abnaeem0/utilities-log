@@ -48,6 +48,12 @@ Notes on the Analysis tab:
 - Energy cost is units × the rates in Settings. It leaves out taxes, fixed charges and fuel adjustments.
 - You can correct numbers directly in the Readings tab. Analysis recalculates on edit, or use **Meter Log > Recalculate analysis**.
 
+## Daily cost email
+
+Menu **Meter Log > Turn on daily cost email** sets it up. After a night's readings are all saved, an email goes to the address in Settings > *Email to* with last night's units and cost, any unusual use, and an estimate of the bill for the current billing period. If no reading is saved, a 9am email the next morning says so. Rates, taxes, fixed charge, fuel adjustment and the latest bill readings live in the Settings tab.
+
+To stop it (for example when a location is paused): Apps Script editor > **Triggers** (clock icon) > delete the `morningCostEmail` trigger, and clear Settings > *Email to*.
+
 ## Changing things later
 
 - **Lost phone or staff change:** change the Access key in Settings, then make a new setup link.
