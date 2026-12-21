@@ -31,7 +31,7 @@ Each location has its own sheet with the same `Code.gs`. Name sheets alike so th
    - **Total rooms**, **Email to**
 3. Make the reception setup link (step 6) and open it on the phone. A phone opened with the new link logs to the new sheet.
 
-The page then shows the right boxes for that sheet, asks for decimals on MF 40 meters, and warns when the solar export (2.8.2) has not moved. The daily cost email is still G-6 only; Park Road's comes next.
+Numbers typed into the wrong boxes (even across meters) are spotted against the last readings, and one tap puts them right; **Rearrange numbers** lets reception tap two boxes to swap them by hand. The page then shows the right boxes for that sheet, asks for decimals on MF 40 meters, and warns when the solar export (2.8.2) has not moved. The daily cost email is still G-6 only; Park Road's comes next.
 
 ## Daily use
 

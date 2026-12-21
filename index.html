@@ -49,7 +49,10 @@ button{font:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--lin
 button:active{transform:translateY(1px)}
 button:disabled{opacity:.55}
 .swap{width:100%;margin-top:10px;font-size:14px;min-height:40px;color:var(--accent)}
-.swap.suggest{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+.swap.suggest{background:var(--warn-bg);border-color:var(--warn);color:var(--warn);font-weight:700}
+#rearr{margin:0 0 12px}
+.rearranging .f input{cursor:pointer;caret-color:transparent}
+.f.pick input{outline:3px solid var(--accent);outline-offset:2px;background:var(--warn-bg)}
 .linkbtn{border:none;background:none;color:var(--accent);min-height:36px;padding:4px 0;font-size:14px;text-decoration:underline}
 .rooms{display:flex;align-items:center;gap:10px}
 .rooms button{width:52px;font-size:24px;line-height:1}
@@ -292,22 +295,63 @@ function buildMeters(lay){
       inp.addEventListener('input', function(){ if (st){ check(); saveDraft(); } });
     });
     card.appendChild(grid);
-    (m.pairs || []).forEach(function(pr, pi){
-      var a = m.regs[pr[0]], c = m.regs[pr[1]];
-      var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'swap'; btn.id = 'swap-' + mi + '-' + pi;
-      btn.textContent = '⇄ Swap ' + a.label.toLowerCase() + ' and ' + c.label.toLowerCase();
-      btn.dataset.base = btn.textContent;
-      btn.addEventListener('click', function(){ swap(a.key, c.key); check(); saveDraft(); });
-      card.appendChild(btn);
-    });
-    if (lay.swapMeters && mi === lay.meters.length - 1 && lay.meters.length === 2){
-      var sm = document.createElement('button'); sm.type = 'button'; sm.className = 'linkbtn'; sm.id = 'swapm'; sm.textContent = 'Entered under the wrong meter? Swap meters';
-      sm.addEventListener('click', function(){ lay.meters[0].regs.forEach(function(r, i){ swap(r.key, lay.meters[1].regs[i].key); }); check(); saveDraft(); });
-      card.appendChild(sm);
-    }
     box.appendChild(card);
   });
+  // One place to fix numbers typed into the wrong boxes, for any layout.
+  var wrap = document.createElement('div'); wrap.id = 'rearr';
+  var fix = document.createElement('button'); fix.type = 'button'; fix.id = 'autofix'; fix.className = 'swap suggest'; fix.hidden = true;
+  fix.addEventListener('click', function(){ if (bestFix){ applyOrder(bestFix); check(); saveDraft(); } });
+  var man = document.createElement('button'); man.type = 'button'; man.id = 'rearrange'; man.className = 'swap'; man.textContent = '⇄ Rearrange numbers';
+  man.addEventListener('click', function(){ setRearrange(!rearranging); });
+  var help = document.createElement('div'); help.id = 'rhelp'; help.className = 'small'; help.hidden = true; help.style.marginTop = '6px';
+  help.textContent = 'Tap a box, then the box it should go to. The two numbers swap. Tap Done when finished.';
+  wrap.appendChild(fix); wrap.appendChild(man); wrap.appendChild(help); box.appendChild(wrap);
+  F.forEach(function(k){
+    $(k).addEventListener('click', function(){
+      if (!rearranging) return;
+      if (picked === null){ picked = k; $('f-' + k).classList.add('pick'); return; }
+      if (picked !== k){ swap(picked, k); }
+      $('f-' + picked).classList.remove('pick'); picked = null; check(); saveDraft();
+    });
+  });
 }
+
+/* ---------- rearranging ---------- */
+var rearranging = false, picked = null, bestFix = null;
+function setRearrange(on){
+  rearranging = on; if (picked){ $('f-' + picked).classList.remove('pick'); picked = null; }
+  F.forEach(function(k){ $(k).readOnly = on; });
+  document.body.classList.toggle('rearranging', on);
+  $('rearrange').textContent = on ? 'Done rearranging' : '⇄ Rearrange numbers';
+  $('rhelp').hidden = !on;
+}
+function applyOrder(order){ // order[i] = index of the box whose value goes into box i
+  var vals = F.map(function(k){ return $(k).value; });
+  F.forEach(function(k, i){ $(k).value = vals[order[i]]; });
+}
+/** Best placement of the typed numbers: each as close above its box's last reading as possible. */
+function findBestOrder(v){
+  if (!st || !st.prev) return null;
+  var n = F.length, vals = F.map(function(k){ return v[k]; });
+  if (vals.some(function(x){ return x !== null && isNaN(x); })) return null;
+  var cost = function(i, x){
+    var p = st.prev[i]; if (x === null || !p) return 0;
+    var d = x - p.value; return d < 0 ? 1e9 + -d : d;
+  };
+  var total = function(order){ var t = 0; for (var i = 0; i < n; i++) t += cost(i, vals[order[i]]); return t; };
+  var idx = []; for (var i = 0; i < n; i++) idx.push(i);
+  var cur = total(idx), best = idx, bestCost = cur;
+  var permute = function(arr, k){
+    if (k === n){ var c = total(arr); if (c < bestCost){ bestCost = c; best = arr.slice(); } return; }
+    for (var j = k; j < n; j++){ var t = arr[k]; arr[k] = arr[j]; arr[j] = t; permute(arr, k + 1); t = arr[k]; arr[k] = arr[j]; arr[j] = t; }
+  };
+  if (n <= 8) permute(idx.slice(), 0);
+  // Only suggest when the current placement has a reading going backwards, or is far worse.
+  var backwards = cur >= 1e9;
+  if (best === idx || !(backwards || bestCost * 10 < cur)) return null;
+  return best;
+}
+
 
 /* ---------- checks ---------- */
 function check(){
@@ -338,32 +382,17 @@ function check(){
     }
   });
 
-  // A pair typed into each other's boxes?
-  LAY.meters.forEach(function(m, mi){
-    (m.pairs || []).forEach(function(pr, pi){
-      var ia = idxOf(mi, pr[0]), ib = idxOf(mi, pr[1]), ka = F[ia], kb = F[ib];
-      var a = v[ka], b = v[kb], pa = st && st.prev[ia], pb = st && st.prev[ib], btn = $('swap-' + mi + '-' + pi), sug = false;
-      if (a !== null && b !== null && !isNaN(a) && !isNaN(b) && pa && pb){
-        var straight = Math.abs(a - pa.value) + Math.abs(b - pb.value), crossed = Math.abs(a - pb.value) + Math.abs(b - pa.value);
-        sug = crossed < straight && (a < pa.value || b < pb.value);
-      }
-      btn.className = 'swap' + (sug ? ' suggest' : '');
-      btn.textContent = sug ? '⇄ These look swapped. Tap to swap' : btn.dataset.base;
-      if (sug) issues.push({t: m.name + ': ' + m.regs[pr[0]].label.toLowerCase() + ' and ' + m.regs[pr[1]].label.toLowerCase() + ' look swapped.'});
-    });
-  });
-
-  // Whole meters typed under each other? (only for two meters of the same shape)
-  if ($('swapm')){
-    var all = F.every(function(f){ return v[f] !== null && !isNaN(v[f]); }) && st && st.prev.every(function(p){ return !!p; }), msug = false;
-    if (all){
-      var pv = st.prev.map(function(p){ return p.value; }), h = F.length / 2, s1 = 0, s2 = 0;
-      F.forEach(function(f, i){ s1 += Math.abs(v[f] - pv[i]); s2 += Math.abs(v[f] - pv[(i + h) % F.length]); });
-      msug = s2 < s1 && F.some(function(f, i){ return v[f] < pv[i]; });
+  // Numbers in the wrong boxes? Works across meters and any number of readings.
+  bestFix = findBestOrder(v);
+  var fx = $('autofix');
+  if (fx){
+    fx.hidden = !bestFix;
+    if (bestFix){
+      var moves = []; bestFix.forEach(function(from, i){ if (from !== i && v[F[from]] !== null) moves.push(fmt(v[F[from]]) + ' → ' + LABEL[F[i]]); });
+      fx.textContent = '⇄ Numbers look like they are in the wrong boxes. Tap to fix';
+      fx.title = moves.join('; ');
+      issues.push({t: 'Some numbers look like they are in the wrong boxes: ' + moves.join('; ') + '. Use "Tap to fix" or Rearrange.'});
     }
-    $('swapm').textContent = msug ? LAY.meters[0].name + ' and ' + LAY.meters[1].name + ' look swapped. Tap to swap meters' : 'Entered under the wrong meter? Swap meters';
-    $('swapm').style.color = msug ? 'var(--warn)' : '';
-    if (msug) issues.push({t: LAY.meters[0].name + ' and ' + LAY.meters[1].name + ' look swapped.'});
   }
 
   // Rooms

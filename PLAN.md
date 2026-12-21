@@ -79,6 +79,8 @@ Later
 
 ## Done
 
+- Rearranging (22 Dec 2026): pair/meter swap buttons replaced by (a) automatic fix that finds the placement matching the last readings, across meters with different numbers of readings, and (b) Rearrange mode: tap two boxes to swap. Works for G-6 and Park Road.
+
 - Bill upload (21 Dec 2026): page reads PDF + QR on the phone, shows figures and rate changes, saves PDF to Drive, Bills and Bill History tabs, updates Settings rates, emails a summary; monthly reminder; sheet sidebar with Copy buttons. Tested on the four Dec 2026 bills.
 
 - Daily cost email after each full reading, 9am email if a night was missed, billing-period estimate from bill readings and rates in Settings (Nov 2026; committed 21 Dec 2026).
