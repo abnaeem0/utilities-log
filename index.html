@@ -71,6 +71,16 @@ textarea{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:2p
 .sheet ul{margin:8px 0 14px;padding-left:20px} .sheet li{margin-bottom:6px}
 [hidden]{display:none!important}
 input[type=file]{display:none}
+.bill{border-top:1px solid var(--line);padding:12px 0}
+.bill h3{font-size:16px;margin:0 0 6px}
+.bill table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums;margin:6px 0}
+.bill td{padding:3px 0;vertical-align:top} .bill td:last-child{text-align:right;font-weight:600}
+.bill ul{margin:6px 0;padding-left:18px;font-size:14px}
+.chg{color:var(--warn)} .bad{color:var(--bad)}
+.refrow{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0}
+.refrow .r{font:600 17px ui-monospace,Menlo,monospace;letter-spacing:.02em}
+.refrow button{min-height:38px;font-size:14px}
+a.btn{display:block;text-align:center;text-decoration:none;font-weight:600;border-radius:12px;border:1px solid var(--accent);color:var(--accent);padding:12px;margin:6px 0}
 details summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0}
 .setup input{width:100%;font:inherit;padding:10px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);margin:4px 0 10px}
 </style>
@@ -155,6 +165,26 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0
   <div class="card hist" style="margin-top:12px">
     <button type="button" id="bhist" style="width:100%">Show last 3 entries</button>
     <div id="hist" hidden></div>
+  </div>
+  <button class="linkbtn" id="tobills" type="button" style="display:block;margin:4px auto">Upload electricity bills (PDF)</button>
+</section>
+
+<!-- Bills -->
+<section id="bills" hidden>
+  <header><h1>Electricity bills</h1><button type="button" id="toapp" style="min-height:38px">Readings</button></header>
+  <div id="bmsg" class="msg info" hidden></div>
+  <div class="card">
+    <h2>1. Download the bills</h2>
+    <p class="small" style="margin:0 0 6px">Copy a reference number, open the IESCO site, paste it and download the bill as PDF.</p>
+    <div id="refs" class="small">Loading…</div>
+    <a class="btn" id="site" href="https://bill.pitc.com.pk/iescobill" target="_blank" rel="noopener">Open IESCO bill site</a>
+  </div>
+  <div class="card">
+    <h2>2. Upload them</h2>
+    <button class="primary" id="bpick" type="button">Choose bill PDFs</button>
+    <input type="file" id="bfiles" accept="application/pdf,.pdf" multiple>
+    <p class="small" style="margin:8px 0 0">Each bill is read on this phone, shown here to check, and saved only when you press Save. A bill uploaded twice replaces the first copy.</p>
+    <div id="bq"></div>
   </div>
 </section>
 
@@ -438,9 +468,147 @@ function upload(files){
   next();
 }
 
+/* ---------- bills ---------- */
+var pdfLib = null;
+function libs(){
+  if (pdfLib) return Promise.resolve(pdfLib);
+  var base = location.href.replace(/[#?].*$/, '').replace(/[^\/]*$/, '');
+  var qr = window.jsQR ? Promise.resolve() : new Promise(function(res, rej){
+    var sc = document.createElement('script'); sc.src = base + 'vendor/jsQR.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc);
+  });
+  return Promise.all([import(base + 'vendor/pdf.min.mjs'), qr]).then(function(r){
+    pdfLib = r[0]; pdfLib.GlobalWorkerOptions.workerSrc = base + 'vendor/pdf.worker.min.mjs'; return pdfLib;
+  });
+}
+function toRGBA(img){ // pdf.js image -> RGBA pixels for jsQR
+  var w = img.width, h = img.height, d = img.data, o = new Uint8ClampedArray(w * h * 4), i, j;
+  if (img.kind === 3) o.set(d.subarray(0, w * h * 4));
+  else if (img.kind === 2) for (i = 0, j = 0; i < w * h; i++){ o[j++] = d[i*3]; o[j++] = d[i*3+1]; o[j++] = d[i*3+2]; o[j++] = 255; }
+  else if (img.kind === 1){ var row = (w + 7) >> 3; for (var y = 0; y < h; y++) for (var x = 0; x < w; x++){ var v = ((d[y*row + (x>>3)] >> (7 - (x & 7))) & 1) ? 255 : 0; j = (y*w + x) * 4; o[j] = o[j+1] = o[j+2] = v; o[j+3] = 255; } }
+  else return null;
+  return o;
+}
+function isBillQR(t){ return /ENERGY DETAILS|BILL CALC/.test(t || ''); }
+function readBill(file){ // -> {tokens, qr, data}
+  return libs().then(function(pdfjs){
+    return file.arrayBuffer().then(function(buf){
+      var bytes = new Uint8Array(buf);
+      var b64 = new Promise(function(res, rej){ var r = new FileReader(); r.onload = function(){ res(String(r.result).split(',')[1]); }; r.onerror = rej; r.readAsDataURL(file); });
+      return pdfjs.getDocument({data: bytes.slice(0), isOffscreenCanvasSupported: false}).promise.then(function(doc){ return doc.getPage(1); }).then(function(page){
+        return page.getTextContent().then(function(tc){
+          var tokens = tc.items.map(function(i){ return String(i.str || '').replace(/\u0000/g, '').trim(); }).filter(function(s){ return /[A-Za-z0-9]/.test(s); });
+          return page.getOperatorList().then(function(ops){
+            var names = [];
+            ops.fnArray.forEach(function(fn, i){ if (fn === pdfjs.OPS.paintImageXObject) names.push(ops.argsArray[i][0]); });
+            var qr = '', k = 0;
+            var tryNext = function(){
+              if (qr || k >= names.length) return Promise.resolve();
+              var name = names[k++];
+              return new Promise(function(res){ try { page.objs.get(name, res); } catch(e){ res(null); } }).then(function(img){
+                if (img && img.data && img.width >= 100){ var px = toRGBA(img), q = px && window.jsQR(px, img.width, img.height); if (q && isBillQR(q.data)) qr = q.data; }
+                else if (img && img.bitmap && img.width >= 100){
+                  var c = document.createElement('canvas'); c.width = img.width; c.height = img.height; var g = c.getContext('2d'); g.drawImage(img.bitmap, 0, 0);
+                  var q2 = window.jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height); if (q2 && isBillQR(q2.data)) qr = q2.data;
+                }
+              }).then(tryNext);
+            };
+            var fallback = function(){ // render the page and look for the QR in the picture
+              if (qr) return;
+              var vp = page.getViewport({scale: 3}), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+              return page.render({canvasContext: c.getContext('2d'), viewport: vp}).promise.then(function(){
+                var g = c.getContext('2d'), x0 = Math.round(c.width * 0.68), y0 = Math.round(c.height * 0.28), w = c.width - x0, h = Math.round(c.height * 0.2);
+                var q = window.jsQR(g.getImageData(x0, y0, w, h).data, w, h); if (q && isBillQR(q.data)) qr = q.data;
+              }).catch(function(){});
+            };
+            return tryNext().then(fallback).then(function(){ return b64; }).then(function(data){ return {tokens: tokens, qr: qr, data: data}; });
+          });
+        });
+      });
+    });
+  });
+}
+function bmsg(kind, text){ var m = $('bmsg'); m.className = 'msg ' + kind; m.textContent = text; m.hidden = !text; }
+function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function rs(n){ return (n === '' || n === null || n === undefined) ? '—' : 'Rs ' + Math.round(n).toLocaleString('en-US'); }
+function monthName(m){ var a = String(m).split('-'); return a.length < 2 ? m : new Date(Date.UTC(+a[0], a[1]-1, 1)).toLocaleDateString('en-GB', {month:'long', year:'numeric', timeZone:'UTC'}); }
+function loadRefs(){
+  api('billList', {}).then(function(j){
+    if (j.site) $('site').href = j.site;
+    var box = $('refs'); box.textContent = '';
+    if (!j.bills.length){ box.textContent = 'Reference numbers appear here after the first bill is uploaded.'; return; }
+    j.bills.forEach(function(b){
+      var row = el('div', 'refrow'), left = el('div');
+      left.appendChild(el('div', 'r', b.refShow));
+      left.appendChild(el('div', 'small', 'Meter ' + b.meterNo + ' · ' + (b.thisMonth ? 'this month uploaded ✓' : 'last bill ' + monthName(b.month))));
+      var btn = el('button', '', 'Copy'); btn.type = 'button';
+      btn.addEventListener('click', function(){
+        var done = function(){ btn.textContent = 'Copied'; setTimeout(function(){ btn.textContent = 'Copy'; }, 2000); };
+        if (navigator.clipboard) navigator.clipboard.writeText(b.ref).then(done, function(){ prompt('Copy this reference', b.ref); });
+        else prompt('Copy this reference', b.ref);
+      });
+      row.appendChild(left); row.appendChild(btn); box.appendChild(row);
+    });
+  }).catch(function(e){ if (e.message !== 'key') $('refs').textContent = 'Could not load reference numbers.'; });
+}
+function billCard(file){
+  var card = el('div', 'bill'); card.appendChild(el('h3', '', file.name)); var st = el('div', 'small', 'Reading the PDF…'); card.appendChild(st);
+  $('bq').appendChild(card);
+  var got = null;
+  return readBill(file).then(function(r){ got = r; st.textContent = 'Checking…'; return api('billParse', {tokens: r.tokens, qr: r.qr}); }).then(function(j){
+    var b = j.bill; card.textContent = '';
+    card.appendChild(el('h3', '', monthName(b.month) + ' · ' + b.ref));
+    var t = el('table'), add = function(k, v){ var tr = t.insertRow(); tr.insertCell().textContent = k; tr.insertCell().textContent = v; };
+    add('Meter', b.meterNo + (b.mf !== 1 ? ' (MF ' + b.mf + ')' : ''));
+    add('Read on / due', (b.readDate ? nice(b.readDate) : '?') + ' / ' + (b.dueDate ? nice(b.dueDate) : '?'));
+    add('Payable by due date', rs(b.payable));
+    add('Units off-peak / peak', b.unitsOff + ' / ' + b.unitsPeak);
+    if (b.netMeter) add('Solar export (meter)', 'off-peak ' + b.expOff + ', peak ' + b.expPeak);
+    add('Rates off-peak / peak', b.offRate + ' / ' + b.peakRate);
+    add('F.C. + QTA per unit', (b.fcPerUnit === '' ? '—' : (+b.fcPerUnit).toFixed(2) + ' + ' + (+b.qtaPerUnit).toFixed(2)));
+    add('Fuel adjustment per unit', b.ffcaPerUnit === '' ? '—' : (+b.ffcaPerUnit).toFixed(2));
+    add('Tax % / fixed per kW', b.taxPct + '% / ' + b.perKw + ' × ' + b.billedKw + ' kW');
+    add('All-in per unit off-peak / peak', b.allInOff + ' / ' + b.allInPeak);
+    card.appendChild(t);
+    if (!b.hasQr) card.appendChild(el('p', 'bad small', 'The QR code could not be read, so only the printed totals will be saved.'));
+    if (j.exists) card.appendChild(el('p', 'small', 'This bill is already uploaded. Saving replaces it.'));
+    var list = function(title, items, cls){ if (!items.length) return; card.appendChild(el('div', cls, title)); var ul = el('ul', cls); items.forEach(function(x){ ul.appendChild(el('li', '', x)); }); card.appendChild(ul); };
+    list('Changed since this meter’s last bill:', j.changes, 'chg');
+    list('Please check:', j.checks, 'bad');
+    var row = el('div', 'row'), skip = el('button', '', 'Skip'), save = el('button', '', 'Save bill');
+    skip.type = save.type = 'button'; save.style.cssText = 'background:var(--accent);color:var(--accent-ink);border-color:var(--accent)';
+    row.appendChild(skip); row.appendChild(save); card.appendChild(row);
+    return new Promise(function(done){
+      skip.onclick = function(){ card.remove(); done(); };
+      save.onclick = function(){
+        save.disabled = skip.disabled = true; save.textContent = 'Saving…';
+        api('billSave', {tokens: got.tokens, qr: got.qr, data: got.data, name: file.name}).then(function(s){
+          row.remove();
+          var ok = el('div', 'msg ok', 'Saved ✓' + (s.replaced ? ' (replaced the earlier copy)' : '')); card.appendChild(ok);
+          list('Settings updated:', s.updated, 'small');
+          if (s.missing.length) card.appendChild(el('p', 'small', 'Still to upload this month: ' + s.missing.join(', ')));
+          loadRefs(); done();
+        }).catch(function(e){ save.disabled = skip.disabled = false; save.textContent = 'Save bill'; if (e.message !== 'key') card.appendChild(el('p', 'bad small', 'Not saved: ' + e.message)); });
+      };
+    });
+  }).catch(function(e){
+    if (e.message === 'key') return;
+    card.textContent = ''; card.appendChild(el('h3', '', file.name));
+    card.appendChild(el('p', 'bad small', 'Could not read this file: ' + e.message + '. Is it the PDF from the IESCO site?'));
+  });
+}
+function billFiles(files){
+  var list = Array.prototype.slice.call(files), next = function(){ if (list.length) return billCard(list.shift()).then(next); };
+  bmsg('', ''); next();
+}
+function showBills(on){
+  $('bills').hidden = !on; $('app').hidden = on;
+  if (on){ loadRefs(); window.scrollTo(0, 0); }
+}
+
 /* ---------- wiring ---------- */
 function swap(a, b){ var t = $(a).value; $(a).value = $(b).value; $(b).value = t; }
 function start(){
+  var wantBills = /bill/.test(location.hash);
   readSetupLink();
   cfg = loadCfg();
   if (!cfg) return showSetup();
@@ -462,7 +630,12 @@ function start(){
   $('bfile').addEventListener('click', function(){ $('file').click(); });
   ['cam','file'].forEach(function(id){ $(id).addEventListener('change', function(e){ upload(e.target.files); e.target.value = ''; }); });
   $('date').max = shift(defaultDate(), 1);
+  $('tobills').addEventListener('click', function(){ showBills(true); });
+  $('toapp').addEventListener('click', function(){ showBills(false); try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} });
+  $('bpick').addEventListener('click', function(){ $('bfiles').click(); });
+  $('bfiles').addEventListener('change', function(e){ billFiles(e.target.files); e.target.value = ''; });
   load(defaultDate());
+  if (wantBills) showBills(true);
 }
 $('sgo').addEventListener('click', function(){
   var u = $('su').value.trim(), k = $('sk').value.trim();

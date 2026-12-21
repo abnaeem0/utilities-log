@@ -6,6 +6,7 @@ The page itself holds no data. Readings live in your Google Sheet, and the page 
 
 - `index.html` – the entry page (served by GitHub Pages)
 - `Code.gs` – the Google Sheet backend (Google Apps Script)
+- `vendor/` – PDF reader (pdf.js) and QR decoder (jsQR) used by the bill upload, kept here so the page needs no outside service
 
 ## One-time setup (about 5 minutes, on a computer)
 
@@ -53,6 +54,18 @@ Notes on the Analysis tab:
 Menu **Meter Log > Turn on daily cost email** sets it up. After a night's readings are all saved, an email goes to the address in Settings > *Email to* with last night's units and cost, any unusual use, and an estimate of the bill for the current billing period. If no reading is saved, a 9am email the next morning says so. Rates, taxes, fixed charge, fuel adjustment and the latest bill readings live in the Settings tab.
 
 To stop it (for example when a location is paused): Apps Script editor > **Triggers** (clock icon) > delete the `morningCostEmail` trigger, and clear Settings > *Email to*.
+
+## Electricity bills
+
+Bills are kept in the **Bills** tab (every figure on the bill, one row per bill) and **Bill History** (the 12 months of units, MDI, bill and payment printed on each bill). The PDFs go to a Drive folder named after the sheet, e.g. "Meter Log - Park Road - Bills".
+
+Monthly routine (about 2 minutes):
+
+1. From the 20th, a reminder email lists the reference numbers still missing for the month. The sheet's menu **Meter Log > Bills: download and upload** shows the same list with Copy buttons, and the entry page has it under **Upload electricity bills**.
+2. Open https://bill.pitc.com.pk/iescobill, paste a reference number, download the bill as PDF.
+3. On the entry page tap **Upload electricity bills > Choose bill PDFs**. Each bill is read on the phone (text plus the QR code, which holds the full charges breakdown), shown for checking, and saved when you press **Save bill**.
+
+After each bill the sheet sets the rates in Settings (peak and off-peak rate, surcharges, fuel adjustment, tax %, fixed charge per kW) to the **highest value over the last 6 bill months**, so cost estimates stay on the safe side, and emails what changed. Settings > *Bills used for estimates* changes the 6; *Update rates from bills* = no stops the automatic update.
 
 ## Changing things later
 
