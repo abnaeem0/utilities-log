@@ -18,11 +18,11 @@
   - Conventional: off-peak register is the bigger number (about 1220), peak the smaller (about 430).
   - Solar (net): import off-peak about 2923, import peak about 1012, export off-peak about 1746, export peak 0. Which OBIS code (1.8.1/1.8.2/2.8.1/2.8.2) is which to be confirmed from a live reading.
   - Solar exported nothing this period (export registers unchanged).
-- G-6 Polyclinic meter, bill read 19 Dec: peak matches our final log; off-peak is 9 units above it (use after we left).
+- G-6 final bills: Polyclinic meter read 19 Dec, Embassy Road meter read 17 Dec. Peak on both matches our final log; off-peak is 9 and 32 units above it — about 41 units used after we left (roughly Rs 2,700 all-in at off-peak rates).
+- QTA per unit differs slightly between bills read on different days (0.88 on the 17 Dec bill, 0.925 on 19 Dec bills): take the higher one for estimates.
 
 ## Open questions
 
-- G-6 Embassy Road meter bill still needed (the file sent as "90_1" was the Park Road conventional bill).
 
 - Next `Code.gs` version: move location-specific defaults (G-6 meter numbers, bill readings, rates) out of the code and into each sheet's Settings only.
 
