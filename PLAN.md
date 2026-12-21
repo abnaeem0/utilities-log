@@ -43,7 +43,8 @@ Later
   - Solar (net): 1.8.1 import peak, 1.8.2 import off-peak, 2.8.1 export peak, 2.8.2 export off-peak (rule: off-peak import is the highest, peak export stays near 0). Confirmed against the old form reading of 24 Jun 2026: June to Dec readings give 14,483 net units; the Jul-Dec bills charged 14,240.
   - Conventional: screen 5 (15.8.1) peak, screen 6 (15.8.2) off-peak. June to Dec readings 30,629 units vs bills 31,072.
   - Solar export is credited: the Sep 2026 bill was -15,767 units / Rs -312,638, Oct also a credit. But the Dec bill (19 Nov to 19 Dec) shows zero export: the panels sent nothing to the grid for a month. Generation used on site never shows on the bill, so check the inverter's own daily kWh.
-  - The old Park Road form also logged gas, two generators (hours) and LPG cylinders.
+  - The old Park Road form also logged gas, two generators (hours) and LPG cylinders. Owner, 21 Dec 2026: electricity only for now; gas and LPG later.
+  - Zero-export check: the bill says export 1746 -> 1746 (off-peak) and 0 -> 0 (peak) between 19 Nov and 19 Dec. The meter is AMR-NON-COMM (read by hand), so confirm on the meter itself: 2.8.2 now vs 1746, and watch it at midday.
 - G-6 final bills: Polyclinic meter read 19 Dec, Embassy Road meter read 17 Dec. Peak on both matches our final log; off-peak is 9 and 32 units above it — about 41 units used after we left (roughly Rs 2,700 all-in at off-peak rates).
 - QTA per unit differs slightly between bills read on different days (0.88 on the 17 Dec bill, 0.925 on 19 Dec bills): take the higher one for estimates.
 
