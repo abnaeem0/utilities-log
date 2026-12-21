@@ -11,17 +11,58 @@
 
 var TAB = { R: 'Readings', S: 'Settings', A: 'Analysis', C: 'Changes', W: 'Weather', P: 'Photos', B: 'Bills', H: 'Bill History', N: 'Bill Accounts' };
 var FIELDS = ['m1p', 'm1o', 'm2p', 'm2o'];
-var R_HEAD = ['Date', 'Saved at', 'Meter 1 Peak', 'Meter 1 Off-peak', 'Meter 2 Peak', 'Meter 2 Off-peak',
-  'Rooms occupied (that night)', 'Note', 'Flags', 'Photos', 'Time read', 'First saved at'];
-var A_HEAD = ['Date', 'Days since last reading', 'Peak units / day', 'Off-peak units / day', 'Total units / day',
-  'Energy cost Rs / day', 'Rooms occupied (night before)', 'Rooms occupied (this night)',
-  'Units per occupied room', 'Rs per occupied room', 'Temp high C', 'Temp low C',
-  'Meter 1 units / day', 'Meter 2 units / day', 'Complete?'];
+
+/*
+ * Readings layouts. Settings > Layout picks one per sheet (set it before the first reading).
+ * Each register: key (form field), label, code (shown on the meter), tou (peak/off), dir (imp/exp).
+ * pairs: registers a "swap" button exchanges. quiet: no warning when unchanged (e.g. export peak, always 0).
+ */
+var LAYOUTS = {
+  'g6': { title: 'G-6 (two meters)', codeInHead: false, swapMeters: true, meters: [
+    { regs: [{ key: 'm1p', label: 'Peak', code: 'no. 5', tou: 'peak', dir: 'imp' }, { key: 'm1o', label: 'Off-peak', code: 'no. 6', tou: 'off', dir: 'imp' }], pairs: [[0, 1]] },
+    { regs: [{ key: 'm2p', label: 'Peak', code: 'no. 5', tou: 'peak', dir: 'imp' }, { key: 'm2o', label: 'Off-peak', code: 'no. 6', tou: 'off', dir: 'imp' }], pairs: [[0, 1]] }
+  ] },
+  'park-road': { title: 'Park Road (solar net meter + marquee meter)', codeInHead: true, swapMeters: false, meters: [
+    { regs: [
+      { key: 'hip', label: 'Import peak', code: '1.8.1', tou: 'peak', dir: 'imp' },
+      { key: 'hio', label: 'Import off-peak', code: '1.8.2', tou: 'off', dir: 'imp' },
+      { key: 'hep', label: 'Export peak', code: '2.8.1', tou: 'peak', dir: 'exp', quiet: true },
+      { key: 'heo', label: 'Export off-peak', code: '2.8.2', tou: 'off', dir: 'exp' }], pairs: [[0, 1], [2, 3]] },
+    { regs: [{ key: 'mp', label: 'Peak', code: 'no. 5', tou: 'peak', dir: 'imp' }, { key: 'mo', label: 'Off-peak', code: 'no. 6', tou: 'off', dir: 'imp' }], pairs: [[0, 1]] }
+  ] }
+};
+
+function layoutOf(name) { return LAYOUTS[name] || LAYOUTS.g6; }
+
+/** Flat list of registers with their meter index. */
+function layoutRegs(lay) {
+  var out = [];
+  lay.meters.forEach(function (m, mi) { m.regs.forEach(function (r) { out.push(Object.assign({ meter: mi }, r)); }); });
+  return out;
+}
+
+/** Readings tab header for a layout: Date, Saved at, one column per register, then the fixed columns. */
+function rHead(lay) {
+  return ['Date', 'Saved at'].concat(layoutRegs(lay).map(function (r) {
+    return 'Meter ' + (r.meter + 1) + ' ' + r.label + (lay.codeInHead ? ' (' + r.code + ')' : '');
+  })).concat(['Rooms occupied (that night)', 'Note', 'Flags', 'Photos', 'Time read', 'First saved at']);
+}
+
+/** Analysis tab header: the first 12 columns are the same for every layout. */
+function aHead(lay) {
+  var regs = layoutRegs(lay), exp = regs.some(function (r) { return r.dir === 'exp'; });
+  return ['Date', 'Days since last reading', 'Peak units / day', 'Off-peak units / day', 'Total units / day',
+    'Energy cost Rs / day', 'Rooms occupied (night before)', 'Rooms occupied (this night)',
+    'Units per occupied room', 'Rs per occupied room', 'Temp high C', 'Temp low C']
+    .concat(lay.meters.map(function (m, i) { return 'Meter ' + (i + 1) + ' units / day' + (exp && m.regs.some(function (r) { return r.dir === 'exp'; }) ? ' (net)' : ''); }))
+    .concat(exp ? ['Solar export units / day'] : []).concat(['Complete?']);
+}
 
 var SETTINGS = [
   ['Access key', '', 'Secret the reception phone uses. Change it to lock out an old phone.'],
   ['Web app URL', '', 'Paste the URL you get from Deploy > New deployment (ends in /exec).'],
   ['Page URL', 'https://abnaeem0.github.io/utilities-log/', 'Where the entry page lives.'],
+  ['Layout', 'g6', 'Which meters this sheet logs. g6 = two meters, peak + off-peak (G-6). park-road = Hotel/Big solar net meter (1.8.1, 1.8.2, 2.8.1, 2.8.2) + Marquee/Small meter (5, 6). Set it before the first reading.'],
   ['Total rooms', 8, ''],
   ['Meter 1 name', 'Meter 1', 'Shown on the entry page, e.g. "Left side".'],
   ['Meter 2 name', 'Meter 2', ''],
@@ -40,16 +81,16 @@ var SETTINGS = [
   ['Tax %', 55.53, 'All taxes as % of energy + fixed charges (GST 18 + ET 17 + IT ~16.5 + FTAX 4). Higher of the two Oct 26 bills.'],
   ['Fixed charge Rs per kW', 1250, 'Monthly, times the max demand (MDI) below.'],
   ['Fuel adjustment Rs per unit', 2.01, 'FPA incl. its tax, per unit. Oct 26: 2.01 (meter 78702) and 1.61 (meter 3191601); the higher one is used. Changes every month.'],
-  ['Meter 1 bill meter no.', 78702, 'Polyclinic side. If readings show the bills belong the other way round, the sheet swaps the Meter 1 / Meter 2 bill rows by itself.'],
-  ['Meter 1 bill reading date', '2026-10-19', 'READING DATE on the latest bill. Billing periods repeat monthly from it.'],
-  ['Meter 1 bill off-peak reading', 14978, 'PRESENT reading, off-peak (O) row of KWH.'],
-  ['Meter 1 bill peak reading', 3039, 'PRESENT reading, peak (P) row of KWH.'],
-  ['Meter 1 max demand kW', 31, 'Fixed charge = this x Rs per kW. Use the highest MDI on recent bills, not a lower month.'],
-  ['Meter 2 bill meter no.', 3191601, 'Embassy Road side.'],
-  ['Meter 2 bill reading date', '2026-10-17', ''],
-  ['Meter 2 bill off-peak reading', 83584, ''],
-  ['Meter 2 bill peak reading', 17342, ''],
-  ['Meter 2 max demand kW', 20, ''],
+  ['Meter 1 bill meter no.', '', 'Polyclinic side. If readings show the bills belong the other way round, the sheet swaps the Meter 1 / Meter 2 bill rows by itself.'],
+  ['Meter 1 bill reading date', '', 'READING DATE on the latest bill. Billing periods repeat monthly from it.'],
+  ['Meter 1 bill off-peak reading', '', 'PRESENT reading, off-peak (O) row of KWH.'],
+  ['Meter 1 bill peak reading', '', 'PRESENT reading, peak (P) row of KWH.'],
+  ['Meter 1 max demand kW', '', 'Fixed charge = this x Rs per kW. Use the highest MDI on recent bills, not a lower month.'],
+  ['Meter 2 bill meter no.', '', ''],
+  ['Meter 2 bill reading date', '', ''],
+  ['Meter 2 bill off-peak reading', '', ''],
+  ['Meter 2 bill peak reading', '', ''],
+  ['Meter 2 max demand kW', '', ''],
   ['Last email sent for', '', 'Filled in automatically.'],
   // ---- Bills (added Dec 2026) ----
   ['Bill site', 'https://bill.pitc.com.pk/iescobill', 'Where bills are downloaded. Menu Meter Log > Bills lists the reference numbers with Copy buttons.'],
@@ -77,11 +118,13 @@ function numOrNull(x) {
 }
 
 /** Last non-blank value of each register strictly before `date`. */
-function prevFor(rows, date) {
-  var out = [null, null, null, null];
+function prevFor(rows, date, n) {
+  n = n || (rows.length ? rows[0].v.length : 4);
+  var out = [];
+  for (var k = 0; k < n; k++) out.push(null);
   for (var i = 0; i < rows.length; i++) {
     if (rows[i].date >= date) break;
-    for (var f = 0; f < 4; f++) {
+    for (var f = 0; f < n; f++) {
       if (rows[i].v[f] !== null) out[f] = { value: rows[i].v[f], date: rows[i].date };
     }
   }
@@ -103,9 +146,11 @@ function perDay(rows, f) {
 }
 
 /** Usual daily use of each register: median of the last 7 good days before `date`. */
-function typicalFor(rows, date) {
+function typicalFor(rows, date, n) {
+  n = n || (rows.length ? rows[0].v.length : 4);
   var before = rows.filter(function (r) { return r.date < date; });
-  return [0, 1, 2, 3].map(function (f) {
+  var idx = []; for (var k = 0; k < n; k++) idx.push(k);
+  return idx.map(function (f) {
     var d = perDay(before, f).filter(function (x) { return x && x.perDay >= 0; })
       .map(function (x) { return x.perDay; }).slice(-7);
     if (d.length < 3) return null;
@@ -118,21 +163,28 @@ function typicalFor(rows, date) {
 function round(x, dp) { var p = Math.pow(10, dp); return Math.round(x * p) / p; }
 
 /** Rows for the Analysis tab. */
-function analysisRows(rows, s, weather) {
-  var pd = [0, 1, 2, 3].map(function (f) { return perDay(rows, f); });
-  var mult = [s.mult1, s.mult1, s.mult2, s.mult2];
+function analysisRows(rows, s, weather, lay) {
+  lay = lay || layoutOf(s.layout);
+  var regs = layoutRegs(lay), n = regs.length;
+  var mults = [s.mult1, s.mult2];
+  var pd = regs.map(function (r, f) { return perDay(rows, f); });
+  var hasExp = regs.some(function (r) { return r.dir === 'exp'; });
   var out = [];
   for (var i = 1; i < rows.length; i++) {
-    var u = [0, 1, 2, 3].map(function (f) { return pd[f][i] ? pd[f][i].perDay * mult[f] : null; });
-    var days = Math.max.apply(null, [0, 1, 2, 3].map(function (f) { return pd[f][i] ? pd[f][i].days : 0; }));
+    // Units per day of each register, times the meter's multiplier. Export counts against import.
+    var u = regs.map(function (r, f) { return pd[f][i] ? pd[f][i].perDay * (mults[r.meter] || 1) : null; });
+    var days = Math.max.apply(null, [0].concat(regs.map(function (r, f) { return pd[f][i] ? pd[f][i].days : 0; })));
     var complete = u.every(function (x) { return x !== null; });
-    var peak = complete ? u[0] + u[2] : '';
-    var off = complete ? u[1] + u[3] : '';
+    var sum = function (test) {
+      var t = 0; regs.forEach(function (r, f) { if (test(r)) t += (r.dir === 'exp' ? -1 : 1) * u[f]; }); return t;
+    };
+    var peak = complete ? sum(function (r) { return r.tou === 'peak'; }) : '';
+    var off = complete ? sum(function (r) { return r.tou === 'off'; }) : '';
     var total = complete ? peak + off : '';
     var cost = (complete && s.peakRate !== null && s.offRate !== null) ? peak * s.peakRate + off * s.offRate : '';
     var roomsPrev = rows[i - 1].rooms, roomsNow = rows[i].rooms;
     var w = weather[rows[i].date] || {};
-    out.push([
+    var row = [
       rows[i].date,
       days || '',
       peak === '' ? '' : round(peak, 2),
@@ -144,11 +196,19 @@ function analysisRows(rows, s, weather) {
       (total !== '' && roomsPrev) ? round(total / roomsPrev, 2) : '',
       (cost !== '' && roomsPrev) ? round(cost / roomsPrev, 0) : '',
       w.hi === undefined ? '' : w.hi,
-      w.lo === undefined ? '' : w.lo,
-      (u[0] !== null && u[1] !== null) ? round(u[0] + u[1], 2) : '',
-      (u[2] !== null && u[3] !== null) ? round(u[2] + u[3], 2) : '',
-      complete ? 'yes' : 'no'
-    ]);
+      w.lo === undefined ? '' : w.lo
+    ];
+    lay.meters.forEach(function (m, mi) {
+      var mine = regs.map(function (r, f) { return r.meter === mi ? f : -1; }).filter(function (f) { return f >= 0; });
+      var ok = mine.every(function (f) { return u[f] !== null; });
+      row.push(ok ? round(mine.reduce(function (t, f) { return t + (regs[f].dir === 'exp' ? -1 : 1) * u[f]; }, 0), 2) : '');
+    });
+    if (hasExp) {
+      var ex = regs.map(function (r, f) { return r.dir === 'exp' ? f : -1; }).filter(function (f) { return f >= 0; });
+      row.push(ex.every(function (f) { return u[f] !== null; }) ? round(ex.reduce(function (t, f) { return t + u[f]; }, 0), 2) : '');
+    }
+    row.push(complete ? 'yes' : 'no');
+    out.push(row);
   }
   return out;
 }
@@ -164,11 +224,18 @@ function statusFor(rows, date, s, photoCounts) {
     ok: true,
     date: date,
     names: [s.name1, s.name2],
+    layout: (function () {
+      var lay = layoutOf(s.layout);
+      return { name: s.layout, swapMeters: lay.swapMeters, meters: lay.meters.map(function (m, i) {
+        return { name: i ? s.name2 : s.name1, mf: (i ? s.mult2 : s.mult1) || 1, pairs: m.pairs,
+          regs: m.regs.map(function (r) { return { key: r.key, label: r.label, code: r.code, quiet: !!r.quiet }; }) };
+      }) };
+    })(),
     totalRooms: s.totalRooms,
     jump: s.jump,
     entry: entry ? { v: entry.v, rooms: entry.rooms, note: entry.note, time: entry.time || '' } : null,
-    prev: prevFor(rows, date),
-    typical: typicalFor(rows, date),
+    prev: prevFor(rows, date, layoutRegs(layoutOf(s.layout)).length),
+    typical: typicalFor(rows, date, layoutRegs(layoutOf(s.layout)).length),
     history: hist,
     photos: photoCounts[date] || 0
   };
@@ -754,13 +821,20 @@ function timeStr_(v) {
 
 /** Adds the 'Time read' and 'First saved at' columns to a sheet made by an older version. */
 function ensureCols_() {
-  var sh = ss_().getSheetByName(TAB.R);
-  if (String(sh.getRange(1, 11).getValue()) !== R_HEAD[10]) {
-    sh.getRange(1, 11, 1, 2).setValues([[R_HEAD[10], R_HEAD[11]]]).setFontWeight('bold').setWrap(true);
-    sh.getRange('K:K').setNumberFormat('@');
-    sh.getRange('L:L').setNumberFormat('yyyy-mm-dd hh:mm');
+  var sh = ss_().getSheetByName(TAB.R), head = head_(), n = head.length - 8;
+  if (sh.getLastRow() < 2) { // no readings yet: the header follows the layout
+    if (sh.getLastColumn() > head.length) sh.getRange(1, head.length + 1, 1, sh.getLastColumn() - head.length).clearContent();
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setWrap(true);
+  } else if (String(sh.getRange(1, n + 7).getValue()) !== head[n + 6]) {
+    sh.getRange(1, n + 7, 1, 2).setValues([[head[n + 6], head[n + 7]]]).setFontWeight('bold').setWrap(true);
   }
+  sh.getRange(1, n + 7, sh.getMaxRows(), 1).setNumberFormat('@');
+  sh.getRange(2, n + 8, sh.getMaxRows() - 1, 1).setNumberFormat('yyyy-mm-dd hh:mm');
 }
+
+function layoutName_() { try { return settings_().layout; } catch (e) { return 'g6'; } }
+function head_() { return rHead(layoutOf(layoutName_())); }
+function nRegs_() { return layoutRegs(layoutOf(layoutName_())).length; }
 
 function tab_(name, head) {
   var ss = ss_(), sh = ss.getSheetByName(name);
@@ -777,11 +851,11 @@ function tab_(name, head) {
 function setup() {
   var ss = ss_();
   ss.setSpreadsheetTimeZone('Asia/Karachi');
-  var r = tab_(TAB.R, R_HEAD);
+  var r = tab_(TAB.R, head_());
   r.getRange('A:A').setNumberFormat('yyyy-mm-dd');
   r.getRange('B:B').setNumberFormat('yyyy-mm-dd hh:mm');
   ensureCols_();
-  tab_(TAB.A, A_HEAD).getRange('A:A').setNumberFormat('yyyy-mm-dd');
+  tab_(TAB.A, aHead(layoutOf(layoutName_()))).getRange('A:A').setNumberFormat('yyyy-mm-dd');
   tab_(TAB.C, ['Changed at', 'Reading date', 'Field', 'Old value', 'New value']);
   tab_(TAB.W, ['Date', 'High C', 'Low C']).getRange('A:A').setNumberFormat('yyyy-mm-dd');
   tab_(TAB.P, ['Reading date', 'Uploaded at', 'File', 'Link']);
@@ -827,6 +901,7 @@ function sendCostEmail_(night, force) {
   ensureSettings_();
   var swapped = alignBills_();
   var s = settings_();
+  if (s.layout !== 'g6') return 'Cost email is not ready for the ' + s.layout + ' layout yet';
   if (!s.email) return 'No address in Settings > Email to';
   if (!force && s.lastEmail && s.lastEmail >= night) return 'Already sent for ' + night;
   var rows = readRows_();
@@ -889,6 +964,7 @@ function settings_() {
     webUrl: String(map['Web app URL'] || '').trim(),
     pageUrl: String(map['Page URL'] || '').trim(),
     totalRooms: n('Total rooms', 8),
+    layout: LAYOUTS[String(map['Layout'] || 'g6').trim().toLowerCase()] ? String(map['Layout'] || 'g6').trim().toLowerCase() : 'g6',
     name1: String(map['Meter 1 name'] || 'Meter 1'),
     name2: String(map['Meter 2 name'] || 'Meter 2'),
     mult1: n('Meter 1 multiplier', 1),
@@ -964,17 +1040,18 @@ function setSetting_(label, value) {
 
 function readRows_() {
   var sh = ss_().getSheetByName(TAB.R);
-  var last = sh.getLastRow();
+  var last = sh.getLastRow(), n = nRegs_();
   if (last < 2) return [];
-  var vals = sh.getRange(2, 1, last - 1, R_HEAD.length).getValues();
+  var vals = sh.getRange(2, 1, last - 1, n + 8).getValues();
   var rows = [];
   vals.forEach(function (r, i) {
     var d = dateStr_(r[0]);
     if (!d) return;
+    var v = [];
+    for (var f = 0; f < n; f++) v.push(numOrNull(r[2 + f]));
     rows.push({
-      row: i + 2, date: d,
-      v: [numOrNull(r[2]), numOrNull(r[3]), numOrNull(r[4]), numOrNull(r[5])],
-      rooms: numOrNull(r[6]), note: String(r[7] || ''), flags: String(r[8] || ''), time: timeStr_(r[10])
+      row: i + 2, date: d, v: v,
+      rooms: numOrNull(r[n + 2]), note: String(r[n + 3] || ''), flags: String(r[n + 4] || ''), time: timeStr_(r[n + 6])
     });
   });
   rows.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
@@ -1020,44 +1097,47 @@ function updateWeather() {
 }
 
 function rebuildAnalysis() {
-  var sh = ss_().getSheetByName(TAB.A);
-  var out = analysisRows(readRows_(), settings_(), weatherMap_());
-  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, A_HEAD.length).clearContent();
-  if (out.length) sh.getRange(2, 1, out.length, A_HEAD.length).setValues(out);
+  var sh = ss_().getSheetByName(TAB.A), s = settings_(), lay = layoutOf(s.layout), head = aHead(lay);
+  var out = analysisRows(readRows_(), s, weatherMap_(), lay);
+  var w = Math.max(head.length, sh.getLastColumn());
+  if (sh.getLastRow() > 0) sh.getRange(1, 1, Math.max(1, sh.getLastRow()), w).clearContent();
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setWrap(true);
+  if (out.length) sh.getRange(2, 1, out.length, head.length).setValues(out);
 }
 
 function saveReading_(p) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.date))) throw new Error('Bad date');
   ensureCols_();
-  var sh = ss_().getSheetByName(TAB.R);
+  var sh = ss_().getSheetByName(TAB.R), head = head_();
+  var regs = layoutRegs(layoutOf(layoutName_())), n = regs.length;
   var rows = readRows_();
   var now = new Date();
   var time = timeStr_(p.time);
-  var v = FIELDS.map(function (f) { return numOrNull(p[f]); });
+  var v = regs.map(function (r) { return numOrNull(p[r.key]); });
   var rooms = numOrNull(p.rooms);
-  var newVals = [v[0], v[1], v[2], v[3], rooms, String(p.note || ''), String(p.flags || '')]
+  var newVals = v.concat([rooms, String(p.note || ''), String(p.flags || '')])
     .map(function (x) { return x === null ? '' : x; });
   var existing = null;
   rows.forEach(function (r) { if (r.date === p.date) existing = r; });
 
   if (existing) {
-    var old = [existing.v[0], existing.v[1], existing.v[2], existing.v[3], existing.rooms, existing.note, existing.flags]
+    var old = existing.v.concat([existing.rooms, existing.note, existing.flags])
       .map(function (x) { return x === null ? '' : x; });
     var log = [];
-    for (var i = 0; i < 6; i++) { // values, rooms and note (flags are not logged)
-      if (String(old[i]) !== String(newVals[i])) log.push([now, p.date, R_HEAD[i + 2], old[i], newVals[i]]);
+    for (var i = 0; i < n + 2; i++) { // values, rooms and note (flags are not logged)
+      if (String(old[i]) !== String(newVals[i])) log.push([now, p.date, head[i + 2], old[i], newVals[i]]);
     }
-    if (time !== existing.time) log.push([now, p.date, R_HEAD[10], existing.time, time]);
+    if (time !== existing.time) log.push([now, p.date, head[n + 6], existing.time, time]);
     if (log.length) {
       var c = ss_().getSheetByName(TAB.C);
       c.getRange(c.getLastRow() + 1, 1, log.length, 5).setValues(log);
     }
-    sh.getRange(existing.row, 2, 1, 8).setValues([[now].concat(newVals)]);
-    sh.getRange(existing.row, 11).setValue(time);
+    sh.getRange(existing.row, 2, 1, n + 4).setValues([[now].concat(newVals)]);
+    sh.getRange(existing.row, n + 7).setValue(time);
   } else {
     sh.appendRow([p.date, now].concat(newVals).concat(['', time, now]));
     var last = sh.getLastRow();
-    if (last > 2) sh.getRange(2, 1, last - 1, R_HEAD.length).sort(1);
+    if (last > 2) sh.getRange(2, 1, last - 1, n + 8).sort(1);
   }
   linkPhotos_(p.date);
 }
@@ -1066,7 +1146,7 @@ function photoRoot_() {
   var s = settings_(), folder = null;
   if (s.photoFolder) { try { folder = DriveApp.getFolderById(s.photoFolder); } catch (e) { folder = null; } }
   if (!folder) {
-    folder = DriveApp.createFolder('Meter Log Photos');
+    folder = DriveApp.createFolder(ss_().getName() + ' - Photos');
     setSetting_('Photo folder ID', folder.getId());
   }
   return folder;
@@ -1086,7 +1166,7 @@ function linkPhotos_(date) {
   var rows = readRows_();
   for (var i = 0; i < rows.length; i++) {
     if (rows[i].date === date) {
-      ss_().getSheetByName(TAB.R).getRange(rows[i].row, 10).setValue(folder.getUrl());
+      ss_().getSheetByName(TAB.R).getRange(rows[i].row, nRegs_() + 6).setValue(folder.getUrl());
       return;
     }
   }
@@ -1487,7 +1567,8 @@ function showSetupLink() {
 
 if (typeof module !== 'undefined') {
   module.exports = { dayDiff: dayDiff, numOrNull: numOrNull, prevFor: prevFor, perDay: perDay,
-    typicalFor: typicalFor, analysisRows: analysisRows, statusFor: statusFor, addMonths: addMonths, addDays: addDays,
+    typicalFor: typicalFor, analysisRows: analysisRows, statusFor: statusFor, LAYOUTS: LAYOUTS, layoutOf: layoutOf,
+    layoutRegs: layoutRegs, rHead: rHead, aHead: aHead, addMonths: addMonths, addDays: addDays,
     periodFor: periodFor, valueAt: valueAt, billsSwapped: billsSwapped, unitRates: unitRates,
     costReport: costReport, emailText: emailText, parseBill: parseBill, parseBillQR: parseBillQR,
     rateChanges: rateChanges, planningRates: planningRates, missingBills: missingBills, nextBills: nextBills,

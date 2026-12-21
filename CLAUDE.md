@@ -20,6 +20,11 @@ Meter logging for Embassy Lodge. Reception types daily meter readings into a pho
 | 90-A G-6/3 ("90 number") | Paused. Final reading 16 Dec 2026 at 06:13; handed over the evening of 16 Dec. Keep sheet, do not delete. | 2 meters, peak + off-peak each (display 5 = peak, 6 = off-peak). Meter 1 near Polyclinic, Meter 2 near Embassy Road |
 | Park Road | Active from Dec 2026 | **Hotel / Big meter** = solar net meter, towards the road, MF 40: 1.8.1 = import peak, 1.8.2 = import off-peak, 2.8.1 = export peak, 2.8.2 = export off-peak. **Marquee / Small meter** = conventional, towards the building, MF 40: screen 5 (15.8.1) = peak, screen 6 (15.8.2) = off-peak. Confirmed from the 24 Jun 2026 form readings vs the Dec 2026 bills (units reconcile within 2%). |
 
+## Layouts
+
+- `LAYOUTS` in `Code.gs` defines each sheet's registers (key, label, code, peak/off, import/export). Settings > Layout picks one. Readings and Analysis columns, the page's boxes and all checks follow it. `g6` must keep producing the original columns (tested against the old code).
+- Cost email and the billing-period estimate are still G-6 only.
+
 ## Bills
 
 - The page reads a bill PDF in the browser: text pieces (`tokens`) plus the QR code text, found as an embedded image. `parseBill()` in `Code.gs` turns them into one record; it is pure and tested in Node against real bills.

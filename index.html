@@ -119,24 +119,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0
 
   <div id="msg" class="msg info" role="status">Loading…</div>
 
-  <div class="card">
-    <h2 id="n1">Meter 1</h2>
-    <div class="pair">
-      <label class="f" id="f-m1p"><span>Peak <b class="reg">no. 5</b></span><input id="m1p" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
-      <label class="f" id="f-m1o"><span>Off-peak <b class="reg">no. 6</b></span><input id="m1o" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
-    </div>
-    <button class="swap" id="swap1" type="button">⇄ Swap peak and off-peak</button>
-  </div>
-
-  <div class="card">
-    <h2 id="n2">Meter 2</h2>
-    <div class="pair">
-      <label class="f" id="f-m2p"><span>Peak <b class="reg">no. 5</b></span><input id="m2p" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
-      <label class="f" id="f-m2o"><span>Off-peak <b class="reg">no. 6</b></span><input id="m2o" inputmode="decimal" autocomplete="off" enterkeyhint="next"><div class="last"></div><div class="hint"></div></label>
-    </div>
-    <button class="swap" id="swap2" type="button">⇄ Swap peak and off-peak</button>
-    <button class="linkbtn" id="swapm" type="button">Entered under the wrong meter? Swap meters</button>
-  </div>
+  <div id="meters"></div>
 
   <div class="card">
     <h2 id="rh">Rooms occupied tonight</h2>
@@ -203,8 +186,10 @@ details summary{cursor:pointer;color:var(--accent);font-weight:600;margin:10px 0
 <script>
 (function(){
 'use strict';
-var F = ['m1p','m1o','m2p','m2o'];
-var LABEL = {m1p:'Meter 1 peak (5)', m1o:'Meter 1 off-peak (6)', m2p:'Meter 2 peak (5)', m2o:'Meter 2 off-peak (6)'};
+var F = [], LABEL = {}, LAY = null, layoutSig = '';
+var G6 = {name:'g6', swapMeters:true, meters:[
+  {name:'Meter 1', mf:1, pairs:[[0,1]], regs:[{key:'m1p',label:'Peak',code:'no. 5'},{key:'m1o',label:'Off-peak',code:'no. 6'}]},
+  {name:'Meter 2', mf:1, pairs:[[0,1]], regs:[{key:'m2p',label:'Peak',code:'no. 5'},{key:'m2o',label:'Off-peak',code:'no. 6'}]}]};
 var MAX_ROOMS = 30;
 var CFG_KEY = 'meterlog.cfg', DRAFT = 'meterlog.draft.';
 var $ = function(id){ return document.getElementById(id); };
@@ -282,53 +267,103 @@ function clearOldDrafts(keep){
   try { for (var i = localStorage.length - 1; i >= 0; i--){ var k = localStorage.key(i); if (k && k.indexOf(DRAFT) === 0 && k !== DRAFT + keep) localStorage.removeItem(k); } } catch(e){}
 }
 
+/* ---------- meters (built from the sheet's layout) ---------- */
+function regInfo(i){ var k = 0; for (var m = 0; m < LAY.meters.length; m++) for (var r = 0; r < LAY.meters[m].regs.length; r++){ if (k === i) return {m: m, r: r, reg: LAY.meters[m].regs[r], meter: LAY.meters[m]}; k++; } return null; }
+function idxOf(m, r){ var k = 0; for (var a = 0; a < m; a++) k += LAY.meters[a].regs.length; return k + r; }
+function buildMeters(lay){
+  var sig = JSON.stringify(lay);
+  if (sig === layoutSig) return;
+  layoutSig = sig; LAY = lay; F = []; LABEL = {};
+  var box = $('meters'); box.textContent = '';
+  lay.meters.forEach(function(m, mi){
+    var card = document.createElement('div'); card.className = 'card';
+    var h = document.createElement('h2'); h.textContent = m.name + (m.mf > 1 ? '' : ''); card.appendChild(h);
+    if (m.mf > 1){ var t = document.createElement('div'); t.className = 'small'; t.style.margin = '-6px 0 8px'; t.textContent = 'Type the decimals too: each 1.00 is ' + m.mf + ' units.'; card.appendChild(t); }
+    var grid = document.createElement('div'); grid.className = 'pair';
+    m.regs.forEach(function(r){
+      F.push(r.key); LABEL[r.key] = m.name + ' ' + r.label.toLowerCase() + ' (' + r.code + ')';
+      var lab = document.createElement('label'); lab.className = 'f'; lab.id = 'f-' + r.key;
+      var sp = document.createElement('span'); sp.textContent = r.label + ' '; var b = document.createElement('b'); b.className = 'reg'; b.textContent = r.code; sp.appendChild(b); lab.appendChild(sp);
+      var inp = document.createElement('input'); inp.id = r.key; inp.setAttribute('inputmode', 'decimal'); inp.autocomplete = 'off'; inp.setAttribute('enterkeyhint', 'next'); lab.appendChild(inp);
+      var l1 = document.createElement('div'); l1.className = 'last'; lab.appendChild(l1);
+      var l2 = document.createElement('div'); l2.className = 'hint'; lab.appendChild(l2);
+      grid.appendChild(lab);
+      inp.addEventListener('input', function(){ if (st){ check(); saveDraft(); } });
+    });
+    card.appendChild(grid);
+    (m.pairs || []).forEach(function(pr, pi){
+      var a = m.regs[pr[0]], c = m.regs[pr[1]];
+      var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'swap'; btn.id = 'swap-' + mi + '-' + pi;
+      btn.textContent = '⇄ Swap ' + a.label.toLowerCase() + ' and ' + c.label.toLowerCase();
+      btn.dataset.base = btn.textContent;
+      btn.addEventListener('click', function(){ swap(a.key, c.key); check(); saveDraft(); });
+      card.appendChild(btn);
+    });
+    if (lay.swapMeters && mi === lay.meters.length - 1 && lay.meters.length === 2){
+      var sm = document.createElement('button'); sm.type = 'button'; sm.className = 'linkbtn'; sm.id = 'swapm'; sm.textContent = 'Entered under the wrong meter? Swap meters';
+      sm.addEventListener('click', function(){ lay.meters[0].regs.forEach(function(r, i){ swap(r.key, lay.meters[1].regs[i].key); }); check(); saveDraft(); });
+      card.appendChild(sm);
+    }
+    box.appendChild(card);
+  });
+}
+
 /* ---------- checks ---------- */
 function check(){
-  var issues = [], v = {}, days = {};
+  var issues = [], v = {};
   F.forEach(function(f, i){
-    var box = $('f-' + f), hint = box.querySelector('.hint'), p = st && st.prev[i];
+    var box = $('f-' + f), hint = box.querySelector('.hint'), p = st && st.prev[i], info = regInfo(i);
+    var raw = $(f).value.replace(/[,\s]/g, '');
     v[f] = val(f); box.className = 'f'; hint.textContent = '';
     if (v[f] === null) return;
     if (isNaN(v[f])){ box.className = 'f bad'; hint.textContent = 'Numbers only'; issues.push({f:f, block:true, t: LABEL[f] + ' is not a number.'}); return; }
+    if (info.meter.mf > 1 && raw.indexOf('.') < 0 && v[f] !== 0){
+      box.className = 'f warn'; hint.textContent = 'Decimals missing?';
+      issues.push({f:f, t: LABEL[f] + ' has no decimals. On this meter 1.00 = ' + info.meter.mf + ' units, so type every digit after the point.'});
+    }
     if (!p) return;
-    var d = v[f] - p.value, n = Math.max(1, dayDiff(p.date, st.date)); days[f] = n;
+    var d = v[f] - p.value, n = Math.max(1, dayDiff(p.date, st.date));
     var per = d / n, typ = st.typical[i];
-    hint.textContent = (d >= 0 ? '+' : '') + fmt(d) + (n > 1 ? ' in ' + n + ' days' : '');
+    if (box.className === 'f') hint.textContent = (d >= 0 ? '+' : '') + fmt(d) + (n > 1 ? ' in ' + n + ' days' : '');
     if (d < 0){
       box.className = 'f bad'; hint.textContent = 'Lower than last time';
       issues.push({f:f, t: LABEL[f] + ' (' + fmt(v[f]) + ') is lower than the last reading (' + fmt(p.value) + '). Meters only go up.'});
-    } else if (typ !== null && per > typ * st.jump && per - typ > 5){
+    } else if (typ !== null && per > typ * st.jump && per - typ > 5 / info.meter.mf){
       box.className = 'f warn'; hint.textContent = '+' + fmt(d) + ' · much more than usual';
       issues.push({f:f, t: LABEL[f] + ' went up by ' + fmt(d) + '. Usual is about ' + fmt(typ) + ' a day.'});
-    } else if (d === 0){
+    } else if (d === 0 && !info.reg.quiet){
       box.className = 'f warn'; hint.textContent = 'Same as last time';
       issues.push({f:f, t: LABEL[f] + ' has not changed since the last reading.'});
     }
   });
 
-  // Peak and off-peak typed into each other's box?
-  [['m1p','m1o',0,'swap1'], ['m2p','m2o',2,'swap2']].forEach(function(m){
-    var a = v[m[0]], b = v[m[1]], pa = st && st.prev[m[2]], pb = st && st.prev[m[2]+1], btn = $(m[3]), sug = false;
-    if (a !== null && b !== null && !isNaN(a) && !isNaN(b) && pa && pb){
-      var straight = Math.abs(a - pa.value) + Math.abs(b - pb.value), crossed = Math.abs(a - pb.value) + Math.abs(b - pa.value);
-      sug = crossed < straight && (a < pa.value || b < pb.value);
-    }
-    btn.className = 'swap' + (sug ? ' suggest' : '');
-    btn.textContent = sug ? '⇄ These look swapped. Tap to swap' : '⇄ Swap peak and off-peak';
-    if (sug) issues.push({t: (m[2] ? 'Meter 2' : 'Meter 1') + ' peak and off-peak look swapped.'});
+  // A pair typed into each other's boxes?
+  LAY.meters.forEach(function(m, mi){
+    (m.pairs || []).forEach(function(pr, pi){
+      var ia = idxOf(mi, pr[0]), ib = idxOf(mi, pr[1]), ka = F[ia], kb = F[ib];
+      var a = v[ka], b = v[kb], pa = st && st.prev[ia], pb = st && st.prev[ib], btn = $('swap-' + mi + '-' + pi), sug = false;
+      if (a !== null && b !== null && !isNaN(a) && !isNaN(b) && pa && pb){
+        var straight = Math.abs(a - pa.value) + Math.abs(b - pb.value), crossed = Math.abs(a - pb.value) + Math.abs(b - pa.value);
+        sug = crossed < straight && (a < pa.value || b < pb.value);
+      }
+      btn.className = 'swap' + (sug ? ' suggest' : '');
+      btn.textContent = sug ? '⇄ These look swapped. Tap to swap' : btn.dataset.base;
+      if (sug) issues.push({t: m.name + ': ' + m.regs[pr[0]].label.toLowerCase() + ' and ' + m.regs[pr[1]].label.toLowerCase() + ' look swapped.'});
+    });
   });
 
-  // Whole meters typed under each other?
-  var all = F.every(function(f){ return v[f] !== null && !isNaN(v[f]); }) && st && st.prev.every(function(p){ return !!p; }), msug = false;
-  if (all){
-    var pv = st.prev.map(function(p){ return p.value; });
-    var s1 = Math.abs(v.m1p-pv[0]) + Math.abs(v.m1o-pv[1]) + Math.abs(v.m2p-pv[2]) + Math.abs(v.m2o-pv[3]);
-    var s2 = Math.abs(v.m1p-pv[2]) + Math.abs(v.m1o-pv[3]) + Math.abs(v.m2p-pv[0]) + Math.abs(v.m2o-pv[1]);
-    msug = s2 < s1 && F.some(function(f,i){ return v[f] < pv[i]; });
+  // Whole meters typed under each other? (only for two meters of the same shape)
+  if ($('swapm')){
+    var all = F.every(function(f){ return v[f] !== null && !isNaN(v[f]); }) && st && st.prev.every(function(p){ return !!p; }), msug = false;
+    if (all){
+      var pv = st.prev.map(function(p){ return p.value; }), h = F.length / 2, s1 = 0, s2 = 0;
+      F.forEach(function(f, i){ s1 += Math.abs(v[f] - pv[i]); s2 += Math.abs(v[f] - pv[(i + h) % F.length]); });
+      msug = s2 < s1 && F.some(function(f, i){ return v[f] < pv[i]; });
+    }
+    $('swapm').textContent = msug ? LAY.meters[0].name + ' and ' + LAY.meters[1].name + ' look swapped. Tap to swap meters' : 'Entered under the wrong meter? Swap meters';
+    $('swapm').style.color = msug ? 'var(--warn)' : '';
+    if (msug) issues.push({t: LAY.meters[0].name + ' and ' + LAY.meters[1].name + ' look swapped.'});
   }
-  $('swapm').textContent = msug ? 'Meter 1 and Meter 2 look swapped. Tap to swap meters' : 'Entered under the wrong meter? Swap meters';
-  $('swapm').style.color = msug ? 'var(--warn)' : '';
-  if (msug) issues.push({t: 'Meter 1 and Meter 2 look swapped.'});
 
   // Rooms
   var r = val('rooms'), rb = $('f-rooms'); rb.className = 'rooms f';
@@ -339,8 +374,9 @@ function check(){
 
 /* ---------- render ---------- */
 function render(useDraft){
-  $('n1').textContent = st.names[0]; $('n2').textContent = st.names[1];
-  LABEL = {m1p: st.names[0]+' peak (5)', m1o: st.names[0]+' off-peak (6)', m2p: st.names[1]+' peak (5)', m2o: st.names[1]+' off-peak (6)'};
+  var lay = st.layout || G6;
+  if (!st.layout){ lay.meters[0].name = st.names[0]; lay.meters[1].name = st.names[1]; }
+  buildMeters(lay);
   $('rof').textContent = '';
   $('date').value = st.date;
   var tonight = st.date === defaultDate();
@@ -408,7 +444,7 @@ function trySave(){
   var blocked = list.filter(function(i){ return i.block; });
   if (blocked.length){ msg('bad', blocked[0].t); window.scrollTo({top:0, behavior:'smooth'}); return; }
   var blanks = F.filter(function(f){ return c.v[f] === null; }).map(function(f){ return LABEL[f]; });
-  if (blanks.length === 4){ msg('bad', 'Enter at least one reading.'); window.scrollTo({top:0, behavior:'smooth'}); return; }
+  if (blanks.length === F.length){ msg('bad', 'Enter at least one reading.'); window.scrollTo({top:0, behavior:'smooth'}); return; }
   if (blanks.length) list.push({t: 'Left empty: ' + blanks.join(', ') + '.'});
   if (c.rooms === null) list.push({t: 'Rooms occupied is empty.'});
   if (!list.length) return doSave(c, '');
@@ -622,10 +658,7 @@ function start(){
   if (!cfg) return showSetup();
   $('setup').hidden = true; $('app').hidden = false;
 
-  F.concat(['rooms','note']).forEach(function(id){ $(id).addEventListener('input', function(){ if (st){ check(); saveDraft(); } }); });
-  $('swap1').addEventListener('click', function(){ swap('m1p','m1o'); check(); saveDraft(); });
-  $('swap2').addEventListener('click', function(){ swap('m2p','m2o'); check(); saveDraft(); });
-  $('swapm').addEventListener('click', function(){ swap('m1p','m2p'); swap('m1o','m2o'); check(); saveDraft(); });
+  ['rooms','note'].forEach(function(id){ $(id).addEventListener('input', function(){ if (st){ check(); saveDraft(); } }); });
   $('rminus').addEventListener('click', function(){ var r = val('rooms'); $('rooms').value = Math.max(0, (isNaN(r) || r === null ? 1 : r) - 1); check(); saveDraft(); });
   $('rplus').addEventListener('click', function(){ var r = val('rooms'); $('rooms').value = Math.min(MAX_ROOMS, (isNaN(r) || r === null ? 0 : r) + 1); check(); saveDraft(); });
   $('date').addEventListener('change', function(){ if ($('date').value) load($('date').value); });

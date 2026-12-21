@@ -10,7 +10,7 @@ Done
 Next (in order unless re-prioritised)
 0. Batched email: one email each morning with everything that happened (bills uploaded, rate changes, reminders, cost), instead of one email per bill
 1. Put G-6 on ice: delete its daily trigger, clear Email to, rename sheet; upload the two G-6 Dec bills
-2. Park Road sheet: readings become configurable (6 readings: solar 4 + conventional 2), MF 40 with decimals, confirm 1.8.1/1.8.2/2.8.1/2.8.2 mapping, page shows the right boxes per sheet
+2. ~~Park Road sheet: configurable readings~~ done 21 Dec 2026 (Settings > Layout = park-road; page builds boxes from the sheet; decimals check; G-6 unchanged, tested)
 3. Park Road cost model: net metering (import minus export), two meters, daily email
 4. Upload Park Road Dec bills into the Park Road sheet
 5. Move location defaults (G-6 meter numbers etc.) out of the code
