@@ -26,7 +26,7 @@ Each location has its own sheet with the same `Code.gs`. Name sheets alike so th
 1. Make the new sheet and do steps 1-5 above.
 2. In its Settings tab, before the first reading, set:
    - **Layout** = `park-road` (Hotel/Big solar net meter with 1.8.1, 1.8.2, 2.8.1, 2.8.2, plus Marquee/Small meter with 5 and 6)
-   - **Meter 1 name** = `Hotel / Big meter (solar)`, **Meter 2 name** = `Marquee / Small meter`
+   - **Meter 1 name** = `Hotel / Big meter (solar)`, **Meter 2 name** = `Marquee / Small meter` (the page also shows where each one is: solar towards the road, marquee towards the building)
    - **Meter 1 multiplier** = 40, **Meter 2 multiplier** = 40
    - **Total rooms**, **Email to**
 3. Make the reception setup link (step 6) and open it on the phone. A phone opened with the new link logs to the new sheet.

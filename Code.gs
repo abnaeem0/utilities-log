@@ -23,12 +23,12 @@ var LAYOUTS = {
     { regs: [{ key: 'm2p', label: 'Peak', code: 'no. 5', tou: 'peak', dir: 'imp' }, { key: 'm2o', label: 'Off-peak', code: 'no. 6', tou: 'off', dir: 'imp' }], pairs: [[0, 1]] }
   ] },
   'park-road': { title: 'Park Road (solar net meter + marquee meter)', codeInHead: true, swapMeters: false, meters: [
-    { regs: [
+    { where: 'Solar meter, towards the road', regs: [
       { key: 'hip', label: 'Import peak', code: '1.8.1', tou: 'peak', dir: 'imp' },
       { key: 'hio', label: 'Import off-peak', code: '1.8.2', tou: 'off', dir: 'imp' },
       { key: 'hep', label: 'Export peak', code: '2.8.1', tou: 'peak', dir: 'exp', quiet: true },
       { key: 'heo', label: 'Export off-peak', code: '2.8.2', tou: 'off', dir: 'exp' }], pairs: [[0, 1], [2, 3]] },
-    { regs: [{ key: 'mp', label: 'Peak', code: 'no. 5', tou: 'peak', dir: 'imp' }, { key: 'mo', label: 'Off-peak', code: 'no. 6', tou: 'off', dir: 'imp' }], pairs: [[0, 1]] }
+    { where: 'Marquee meter, towards the building', regs: [{ key: 'mp', label: 'Peak', code: 'no. 5', tou: 'peak', dir: 'imp' }, { key: 'mo', label: 'Off-peak', code: 'no. 6', tou: 'off', dir: 'imp' }], pairs: [[0, 1]] }
   ] }
 };
 
@@ -227,7 +227,7 @@ function statusFor(rows, date, s, photoCounts) {
     layout: (function () {
       var lay = layoutOf(s.layout);
       return { name: s.layout, swapMeters: lay.swapMeters, meters: lay.meters.map(function (m, i) {
-        return { name: i ? s.name2 : s.name1, mf: (i ? s.mult2 : s.mult1) || 1, pairs: m.pairs,
+        return { name: i ? s.name2 : s.name1, where: m.where || '', mf: (i ? s.mult2 : s.mult1) || 1, pairs: m.pairs,
           regs: m.regs.map(function (r) { return { key: r.key, label: r.label, code: r.code, quiet: !!r.quiet }; }) };
       }) };
     })(),

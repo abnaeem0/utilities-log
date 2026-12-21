@@ -277,7 +277,8 @@ function buildMeters(lay){
   var box = $('meters'); box.textContent = '';
   lay.meters.forEach(function(m, mi){
     var card = document.createElement('div'); card.className = 'card';
-    var h = document.createElement('h2'); h.textContent = m.name + (m.mf > 1 ? '' : ''); card.appendChild(h);
+    var h = document.createElement('h2'); h.textContent = m.name; card.appendChild(h);
+    if (m.where){ var wh = document.createElement('div'); wh.style.cssText = 'font-weight:600;color:var(--accent);margin:-6px 0 6px'; wh.textContent = '📍 ' + m.where; card.appendChild(wh); }
     if (m.mf > 1){ var t = document.createElement('div'); t.className = 'small'; t.style.margin = '-6px 0 8px'; t.textContent = 'Type the decimals too: each 1.00 is ' + m.mf + ' units.'; card.appendChild(t); }
     var grid = document.createElement('div'); grid.className = 'pair';
     m.regs.forEach(function(r){
