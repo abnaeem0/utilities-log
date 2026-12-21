@@ -16,7 +16,7 @@ Meter logging for Embassy Lodge. Reception types daily meter readings into a pho
 
 | Location | Status | Meters |
 | --- | --- | --- |
-| 90-A G-6/3 ("90 number") | Paused. Left 16 Dec 2026, last reading 15 Dec. Keep sheet, do not delete. | 2 meters, peak + off-peak each (display 5 = peak, 6 = off-peak). Meter 1 near Polyclinic, Meter 2 near Embassy Road |
+| 90-A G-6/3 ("90 number") | Paused. Final reading 16 Dec 2026 at 06:13; handed over the evening of 16 Dec. Keep sheet, do not delete. | 2 meters, peak + off-peak each (display 5 = peak, 6 = off-peak). Meter 1 near Polyclinic, Meter 2 near Embassy Road |
 | Park Road | Active from Dec 2026 | Solar (net) meter towards the road: 1.8.1, 1.8.2, 2.8.1, 2.8.2. Conventional meter towards the building |
 
 ## Rules

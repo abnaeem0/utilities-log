@@ -2,7 +2,7 @@
 
 ## Now (Dec 2026)
 
-1. **G-6 final bill** — record the last bill for 90-A G-6/3 (last reading 15 Dec, handed over evening of 16 Dec). Put the G-6 sheet on ice, do not delete.
+1. **G-6 final bill** — record the last bill for 90-A G-6/3. Final logged reading: 16 Dec 2026, 06:13 (row dated 2026-12-16 in the G-6 sheet). Handed over the evening of 16 Dec, so about 12 hours of use after that reading are not logged. Put the G-6 sheet on ice, do not delete.
 2. **Bill records** — a way to save every bill and all its data (billing period, readings, units, tariff rates, fixed charges, fuel adjustment, taxes, total), so tariff and charge changes can be tracked over time. Backfill any earlier bills.
 3. **Park Road logging** — same daily system for the new location: solar/net meter (1.8.1, 1.8.2, 2.8.1, 2.8.2) and conventional meter.
 
