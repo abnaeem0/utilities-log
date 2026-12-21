@@ -8,6 +8,7 @@ Done
 - Bill upload: PDF + QR read on the phone, Bills / Bill History / Bill Accounts tabs, nicknames, all-in Rs per unit, rates follow bills (highest of 6 months), reminders from each meter's expected date
 
 Next (in order unless re-prioritised)
+0. Batched email: one email each morning with everything that happened (bills uploaded, rate changes, reminders, cost), instead of one email per bill
 1. Put G-6 on ice: delete its daily trigger, clear Email to, rename sheet; upload the two G-6 Dec bills
 2. Park Road sheet: readings become configurable (6 readings: solar 4 + conventional 2), MF 40 with decimals, confirm 1.8.1/1.8.2/2.8.1/2.8.2 mapping, page shows the right boxes per sheet
 3. Park Road cost model: net metering (import minus export), two meters, daily email
@@ -39,8 +40,10 @@ Later
 - On the bill the first KWH row is off-peak, the second peak.
 - **Park Road meters have MF 40**: every 1.00 on the display is 40 units, so reception must type the decimals.
   - Conventional: off-peak register is the bigger number (about 1220), peak the smaller (about 430).
-  - Solar (net): import off-peak about 2923, import peak about 1012, export off-peak about 1746, export peak 0. Which OBIS code (1.8.1/1.8.2/2.8.1/2.8.2) is which to be confirmed from a live reading.
-  - Solar exported nothing this period (export registers unchanged).
+  - Solar (net): 1.8.1 import peak, 1.8.2 import off-peak, 2.8.1 export peak, 2.8.2 export off-peak (rule: off-peak import is the highest, peak export stays near 0). Confirmed against the old form reading of 24 Jun 2026: June to Dec readings give 14,483 net units; the Jul-Dec bills charged 14,240.
+  - Conventional: screen 5 (15.8.1) peak, screen 6 (15.8.2) off-peak. June to Dec readings 30,629 units vs bills 31,072.
+  - Solar export is credited: the Sep 2026 bill was -15,767 units / Rs -312,638, Oct also a credit. But the Dec bill (19 Nov to 19 Dec) shows zero export: the panels sent nothing to the grid for a month. Generation used on site never shows on the bill, so check the inverter's own daily kWh.
+  - The old Park Road form also logged gas, two generators (hours) and LPG cylinders.
 - G-6 final bills: Polyclinic meter read 19 Dec, Embassy Road meter read 17 Dec. Peak on both matches our final log; off-peak is 9 and 32 units above it — about 41 units used after we left (roughly Rs 2,700 all-in at off-peak rates).
 - QTA per unit differs slightly between bills read on different days (0.88 on the 17 Dec bill, 0.925 on 19 Dec bills): take the higher one for estimates.
 
