@@ -6,7 +6,23 @@
 2. **Bill records** — a way to save every bill and all its data (billing period, readings, units, tariff rates, fixed charges, fuel adjustment, taxes, total), so tariff and charge changes can be tracked over time. Backfill any earlier bills.
 3. **Park Road logging** — same daily system for the new location: solar/net meter (1.8.1, 1.8.2, 2.8.1, 2.8.2) and conventional meter.
 
+## What the Dec 2026 IESCO bills show
+
+- **The QR code in the middle of every IESCO bill holds the full breakdown as text**: units, variable charge, fixed charge, F.C. surcharge, QTA, each tax (GST, ITAX, ETAX, FTAX, RSTAX...), FFCA and its taxes, and the rate x units lines. Reading the QR plus the PDF text gives every number on the bill with no OCR. The dense QR needs a strong decoder (OpenCV's basic one failed on one bill; WeChat/ZXing-class decoders read all).
+- Each bill also carries 12 months of history (MDI, units, bill, payment) — usable to backfill.
+- Tariff A-2C(06)T unchanged: off-peak 35.15, peak 43.82 Rs/unit, fixed Rs 1,250 per billed kW.
+- Changed since Oct 2026 bills: QTA 0.52 -> 0.925 Rs/unit; FFCA all-in 2.01 -> about 4.45 (G-6) / 4.69 (Park Road) Rs/unit. F.C. surcharge still 3.23.
+- Taxes as % of energy charges: G-6 55.3%, Park Road 63.5-63.8% (Park Road bills add RSTAX).
+- On the bill the first KWH row is off-peak, the second peak.
+- **Park Road meters have MF 40**: every 1.00 on the display is 40 units, so reception must type the decimals.
+  - Conventional: off-peak register is the bigger number (about 1220), peak the smaller (about 430).
+  - Solar (net): import off-peak about 2923, import peak about 1012, export off-peak about 1746, export peak 0. Which OBIS code (1.8.1/1.8.2/2.8.1/2.8.2) is which to be confirmed from a live reading.
+  - Solar exported nothing this period (export registers unchanged).
+- G-6 Polyclinic meter, bill read 19 Dec: peak matches our final log; off-peak is 9 units above it (use after we left).
+
 ## Open questions
+
+- G-6 Embassy Road meter bill still needed (the file sent as "90_1" was the Park Road conventional bill).
 
 - Next `Code.gs` version: move location-specific defaults (G-6 meter numbers, bill readings, rates) out of the code and into each sheet's Settings only.
 
