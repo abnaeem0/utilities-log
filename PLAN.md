@@ -1,5 +1,28 @@
 # Plan
 
+## Roadmap (bird's eye, 21 Dec 2026)
+
+Done
+- G-6 daily logging page, Google Sheet, Analysis, photos, corrections, home-screen install
+- Daily cost email + missed-reading email (G-6)
+- Bill upload: PDF + QR read on the phone, Bills / Bill History / Bill Accounts tabs, nicknames, all-in Rs per unit, rates follow bills (highest of 6 months), reminders from each meter's expected date
+
+Next (in order unless re-prioritised)
+1. Put G-6 on ice: delete its daily trigger, clear Email to, rename sheet; upload the two G-6 Dec bills
+2. Park Road sheet: readings become configurable (6 readings: solar 4 + conventional 2), MF 40 with decimals, confirm 1.8.1/1.8.2/2.8.1/2.8.2 mapping, page shows the right boxes per sheet
+3. Park Road cost model: net metering (import minus export), two meters, daily email
+4. Upload Park Road Dec bills into the Park Road sheet
+5. Move location defaults (G-6 meter numbers etc.) out of the code
+
+Later
+- Planning view: each per-unit charge across bills, projected yearly cost at safe rates
+- Solar check: alert when the solar meter exports nothing (Dec 2026 bill: zero export)
+- Cost per occupied room report (monthly), using bills + occupancy
+- One page for both locations on the owner's phone (location switcher)
+- Read meter numbers from photos automatically
+- Gas bills (SNGPL) in the same Bills system
+- A version other hotels could use with their own private sheet
+
 ## Now (Dec 2026)
 
 1. **G-6 final bill** — record the last bill for 90-A G-6/3. Final logged reading: 16 Dec 2026, 06:13 (row dated 2026-12-16 in the G-6 sheet). Handed over the evening of 16 Dec, so about 12 hours of use after that reading are not logged. Put the G-6 sheet on ice, do not delete.
@@ -36,7 +59,10 @@
 
 ## Decisions
 
-- Bills: the owner uploads them (not reception). Reminder email from the 20th, every other morning, until each reference has this month's bill; sheet menu and page list reference numbers with Copy buttons and link to https://bill.pitc.com.pk/iescobill.
+- Bill emails and the check screen show only the all-in cost per off-peak and peak unit (vs last bill) plus the fixed charge; the detailed charges stay in the Bills tab.
+- Saved bill PDFs are named "<nickname> - <month> - <reference>.pdf"; nicknames per reference in the Bill Accounts tab.
+
+- Bills: the owner uploads them (not reception), from phone or computer. Reminder email every other morning from each meter's expected date (last issue date + 1 month) until it is uploaded; sheet menu and page list reference numbers with Copy buttons and link to https://bill.pitc.com.pk/iescobill.
 - Planning rates: highest of the last 6 bill months for every charge (owner chose this over latest bill, margin %, or trend). Setting can be changed.
 
 - Keep G-6 data; pause rather than delete. Stop its daily email and missed-reading reminder.

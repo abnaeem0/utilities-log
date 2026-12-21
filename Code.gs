@@ -9,7 +9,7 @@
  *      "Meter Log" menu > "Reception setup link".
  */
 
-var TAB = { R: 'Readings', S: 'Settings', A: 'Analysis', C: 'Changes', W: 'Weather', P: 'Photos', B: 'Bills', H: 'Bill History' };
+var TAB = { R: 'Readings', S: 'Settings', A: 'Analysis', C: 'Changes', W: 'Weather', P: 'Photos', B: 'Bills', H: 'Bill History', N: 'Bill Accounts' };
 var FIELDS = ['m1p', 'm1o', 'm2p', 'm2o'];
 var R_HEAD = ['Date', 'Saved at', 'Meter 1 Peak', 'Meter 1 Off-peak', 'Meter 2 Peak', 'Meter 2 Off-peak',
   'Rooms occupied (that night)', 'Note', 'Flags', 'Photos', 'Time read', 'First saved at'];
@@ -55,7 +55,7 @@ var SETTINGS = [
   ['Bill site', 'https://bill.pitc.com.pk/iescobill', 'Where bills are downloaded. Menu Meter Log > Bills lists the reference numbers with Copy buttons.'],
   ['Bills used for estimates', 6, 'Each charge (rates, surcharges, fuel adjustment, tax %) is taken at its highest over this many recent bill months, to stay on the safe side.'],
   ['Update rates from bills', 'yes', 'yes = each uploaded bill updates the rates above (highest of recent bills). no = leave the rates as typed.'],
-  ['Bill reminder from day', 20, 'From this day of the month, a reminder email goes out every other morning until every meter\'s bill is uploaded. Blank = no reminders.'],
+  ['Bill reminders', 'yes', 'yes = email a reminder every other morning from the date each meter\'s next bill is expected (its last issue date + 1 month) until it is uploaded. no = no reminders.'],
   ['Bills folder ID', '', 'Filled in automatically on first bill.'],
   ['Last bill reminder', '', 'Filled in automatically.']
 ];
@@ -698,6 +698,41 @@ function missingBills(bills, month) {
   return Object.keys(refs).filter(function (r) { return !have[r]; }).map(function (r) { return { ref: r, meterNo: refs[r].meterNo }; });
 }
 
+/**
+ * When each reference's next bill should be out: its latest bill's issue date (or reading date) + 1 month.
+ * Returns [{ref, meterNo, lastMonth, expected, due: today >= expected}] sorted by reference.
+ */
+function nextBills(bills, today) {
+  var latest = {};
+  bills.forEach(function (b) { if (b.ref && (!latest[b.ref] || b.month > latest[b.ref].month)) latest[b.ref] = b; });
+  return Object.keys(latest).sort().map(function (r) {
+    var b = latest[r], base = b.issueDate || b.readDate;
+    var expected = base ? addMonths(base, 1) : '';
+    return { ref: r, meterNo: b.meterNo, lastMonth: b.month, expected: expected, due: !!expected && today >= expected };
+  });
+}
+
+/** Everything-included cost of one off-peak and one peak unit, this bill vs the previous one. */
+function unitCostChange(prev, cur) {
+  var pct = function (a, b) { return a ? Math.round((b - a) / a * 1000) / 10 : null; };
+  var out = { off: numOrNull(cur.allInOff), peak: numOrNull(cur.allInPeak), prevMonth: prev ? prev.month : '' };
+  if (prev) {
+    out.prevOff = numOrNull(prev.allInOff); out.prevPeak = numOrNull(prev.allInPeak);
+    out.offPct = out.prevOff !== null && out.off !== null ? pct(out.prevOff, out.off) : null;
+    out.peakPct = out.prevPeak !== null && out.peak !== null ? pct(out.prevPeak, out.peak) : null;
+  }
+  return out;
+}
+
+function costLine_(label, now, before, pctv, prevMonth) {
+  if (now === null || now === undefined) return label + ': not on this bill';
+  var s = label + ': Rs ' + now.toFixed(2) + ' per unit';
+  if (before !== null && before !== undefined) {
+    s += '  (' + prevMonth + ': Rs ' + before.toFixed(2) + ', ' + (pctv > 0 ? 'up ' + pctv + '%' : pctv < 0 ? 'down ' + (-pctv) + '%' : 'no change') + ')';
+  }
+  return s;
+}
+
 /* ------------------------------------------------------------------ */
 /* Google Sheet plumbing                                               */
 /* ------------------------------------------------------------------ */
@@ -874,7 +909,7 @@ function settings_() {
     billSite: String(map['Bill site'] || 'https://bill.pitc.com.pk/iescobill').trim(),
     billsN: n('Bills used for estimates', 6),
     billRates: String(map['Update rates from bills'] || 'yes').trim().toLowerCase() !== 'no',
-    remindDay: n('Bill reminder from day', null),
+    remind: String(map['Bill reminders'] || 'yes').trim().toLowerCase() !== 'no',
     billFolder: String(map['Bills folder ID'] || '').trim(),
     lastReminder: dateStr_(map['Last bill reminder'] || ''),
     bills: [1, 2].map(function (i) {
@@ -1083,6 +1118,32 @@ function ensureBillTabs_() {
   });
   var h = tab_(TAB.H, H_HEAD);
   h.getRange('A:B').setNumberFormat('@'); h.getRange('H:H').setNumberFormat('@');
+  var n = tab_(TAB.N, ['Reference no', 'Nickname', 'Meter no', 'Last bill month', 'Next bill expected']);
+  n.getRange('A:D').setNumberFormat('@');
+  n.getRange('E:E').setNumberFormat('yyyy-mm-dd');
+}
+
+/** {ref: {row, nickname, meterNo}} from the Bill Accounts tab. Nicknames can be edited there. */
+function accounts_() {
+  var sh = ss_().getSheetByName(TAB.N), out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r, i) {
+    if (r[0]) out[String(r[0])] = { row: i + 2, nickname: String(r[1] || ''), meterNo: String(r[2] || '') };
+  });
+  return out;
+}
+
+function nickFor_(acc, ref, meterNo) { return (acc[ref] && acc[ref].nickname) || ('Meter ' + (meterNo || ref)); }
+
+/** Rewrite Bill Accounts from the bills (keeps nicknames; sets this ref's nickname if given). */
+function syncAccounts_(ref, nickname) {
+  var sh = ss_().getSheetByName(TAB.N), acc = accounts_();
+  if (ref && nickname) { acc[ref] = acc[ref] || { meterNo: '' }; acc[ref].nickname = nickname; }
+  var rows = nextBills(readBills_(), today_()).map(function (n) {
+    return [n.ref, (acc[n.ref] && acc[n.ref].nickname) || '', n.meterNo, n.lastMonth, n.expected];
+  });
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 5).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, 5).setValues(rows);
 }
 
 function monthStr_(v) {
@@ -1113,16 +1174,15 @@ function billPreview_(p) {
   var old = readBills_().filter(function (x) { return x.ref === b.ref; });
   var same = old.filter(function (x) { return x.month === b.month; })[0];
   var prev = old.filter(function (x) { return x.month < b.month; }).sort(function (x, y) { return x.month < y.month ? 1 : -1; })[0];
+  var acc = accounts_();
   return {
     ok: true, checks: r.checks, history: r.history.length,
-    exists: !!same, changes: rateChanges(prev, b),
+    exists: !!same, cost: unitCostChange(prev, b), nickname: acc[b.ref] ? acc[b.ref].nickname : '',
     bill: {
       ref: fmtRef_(b.ref), month: b.month, meterNo: b.meterNo, readDate: b.readDate, dueDate: b.dueDate,
       payable: b.payable, units: b.units, unitsOff: b.unitsOff, unitsPeak: b.unitsPeak, mf: b.mf, netMeter: b.netMeter,
-      impOff: b.impOff, impPeak: b.impPeak, expOff: b.expOff, expPeak: b.expPeak,
-      offRate: b.offRate, peakRate: b.peakRate, perKw: b.perKw, billedKw: b.billedKw,
-      fcPerUnit: b.fcPerUnit, qtaPerUnit: b.qtaPerUnit, ffcaPerUnit: b.ffcaPerUnit, taxPct: b.taxPct,
-      allInOff: b.allInOff, allInPeak: b.allInPeak, energy: b.energy, taxes: b.taxes, ffca: b.ffca, hasQr: !!p.qr
+      expOff: b.expOff, expPeak: b.expPeak, exportOffUnits: b.exportOffUnits, exportPeakUnits: b.exportPeakUnits,
+      allInOff: b.allInOff, allInPeak: b.allInPeak, fixed: b.fixed, taxPct: b.taxPct, hasQr: !!p.qr
     }
   };
 }
@@ -1145,10 +1205,13 @@ function saveBill_(p) {
   var all = readBills_();
   var prev = all.filter(function (x) { return x.ref === b.ref && x.month < b.month; })
     .sort(function (x, y) { return x.month < y.month ? 1 : -1; })[0];
-  var changes = rateChanges(prev, b);
+  var cost = unitCostChange(prev, b);
+  var acc = accounts_();
+  var nick = String(p.nickname || '').replace(/[\/:*?"<>|]/g, ' ').trim() || nickFor_(acc, b.ref, b.meterNo);
+  var name = '';
 
   if (p.data) {
-    var name = b.month + ' ' + fmtRef_(b.ref) + (b.meterNo ? ' meter ' + b.meterNo : '') + '.pdf';
+    name = nick + ' - ' + b.month + ' - ' + fmtRef_(b.ref) + '.pdf';
     var file = billFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(p.data), 'application/pdf', name));
     b.pdf = file.getUrl();
   }
@@ -1168,11 +1231,14 @@ function saveBill_(p) {
   if (sh.getLastRow() > 2) sh.getRange(2, 1, sh.getLastRow() - 1, BILL_COLS.length).sort([{ column: 2, ascending: true }, { column: 1, ascending: true }]);
 
   saveHistory_(b.ref, b.month, r.history);
+  syncAccounts_(b.ref, nick);
   var updated = applyBillRates_(b);
-  var missing = missingBills(readBills_(), b.month);
-  try { billEmail_(b, changes, updated, r.checks, missing); } catch (e) { /* email is optional */ }
-  return { ok: true, saved: true, replaced: !!same, changes: changes, updated: updated, checks: r.checks,
-    missing: missing.map(function (m) { return fmtRef_(m.ref); }), pdf: b.pdf || '' };
+  var waiting = nextBills(readBills_(), today_()).filter(function (n) { return n.due; });
+  acc = accounts_();
+  try { billEmail_(b, nick, cost, r.checks, waiting, acc); } catch (e) { /* email is optional */ }
+  return { ok: true, saved: true, replaced: !!same, cost: cost, updated: updated, checks: r.checks, nickname: nick,
+    fileName: name, missing: waiting.map(function (m) { return nickFor_(acc, m.ref, m.meterNo) + ' (' + fmtRef_(m.ref) + ')'; }),
+    pdf: b.pdf || '' };
 }
 
 /** Upsert the 12-month history rows (key: reference + month). Newer bills win. */
@@ -1252,28 +1318,39 @@ function reapplyBillRates() {
 
 function rsN_(x) { return x === '' || x === null || x === undefined ? '-' : rs_(x); }
 
-function billEmail_(b, changes, updated, checks, missing) {
+function billEmail_(b, nick, cost, checks, waiting, acc) {
   var s = settings_();
   if (!s.email) return;
+  var tax = 1 + (numOrNull(b.taxPct) || 0) / 100;
   var L = [];
-  L.push('Bill ' + b.month + ' for ' + fmtRef_(b.ref) + (b.meterNo ? ' (meter ' + b.meterNo + ')' : ''));
+  L.push(nick + ' - bill for ' + b.month + ' (' + fmtRef_(b.ref) + ')');
   L.push('  Pay ' + rsN_(b.payable) + ' by ' + (b.dueDate ? nice_(b.dueDate) : '?') +
     (b.payableTill ? '  (after due date: ' + rsN_(b.payableTill) + ')' : ''));
-  L.push('  Units: ' + b.units + ' (off-peak ' + b.unitsOff + ', peak ' + b.unitsPeak + '), read ' + (b.readDate ? nice_(b.readDate) : '?'));
-  if (b.netMeter) L.push('  Solar export this bill: off-peak ' + b.exportOffUnits + ', peak ' + b.exportPeakUnits + ' units');
-  L.push('  All-in Rs/unit: off-peak ' + b.allInOff + ', peak ' + b.allInPeak + '; whole bill averages ' + b.rsPerUnit + ' per unit');
+  L.push('  Units: ' + b.units + ' (off-peak ' + b.unitsOff + ', peak ' + b.unitsPeak + ')');
+  if (b.netMeter) L.push('  Solar exported: off-peak ' + b.exportOffUnits + ', peak ' + b.exportPeakUnits + ' units');
   L.push('');
-  L.push(changes.length ? 'CHANGED SINCE THIS METER\'S LAST BILL' : 'No rate changes since this meter\'s last bill (or no earlier bill on file).');
-  changes.forEach(function (c) { L.push('  ' + c); });
-  if (updated.length) { L.push(''); L.push('SETTINGS UPDATED (highest of recent bills, for safe estimates)'); updated.forEach(function (u) { L.push('  ' + u); }); }
+  L.push('COST PER UNIT, everything included (rate, surcharges, fuel adjustment, taxes)');
+  L.push('  ' + costLine_('Off-peak', cost.off, cost.prevOff, cost.offPct, cost.prevMonth));
+  L.push('  ' + costLine_('Peak', cost.peak, cost.prevPeak, cost.peakPct, cost.prevMonth));
+  if (b.fixed) L.push('  Plus the fixed monthly charge: ' + rsN_(b.fixed * tax) + ' with tax, whatever the units');
+  if (cost.prevOff === undefined) L.push('  (First bill on file for this meter, so nothing to compare with yet.)');
+  if (s.billRates && s.offRate !== null && s.peakRate !== null) {
+    var ur = unitRates(s);
+    L.push('');
+    L.push('Daily estimates now use Rs ' + ur.off.toFixed(2) + ' off-peak and Rs ' + ur.peak.toFixed(2) +
+      ' peak per unit (highest of the last ' + s.billsN + ' bill months).');
+  }
   if (checks.length) { L.push(''); L.push('PLEASE CHECK'); checks.forEach(function (c) { L.push('  ! ' + c); }); }
-  if (missing.length) {
-    L.push(''); L.push('Still to upload for ' + b.month + ':');
-    missing.forEach(function (m) { L.push('  ' + fmtRef_(m.ref) + (m.meterNo ? '  (meter ' + m.meterNo + ')' : '')); });
+  if (waiting.length) {
+    L.push(''); L.push('Other bills that should be out by now:');
+    waiting.forEach(function (m) { L.push('  ' + nickFor_(acc, m.ref, m.meterNo) + ': ' + m.ref); });
     L.push('  Download: ' + s.billSite); L.push('  Upload: ' + uploadUrl_(s));
   }
-  MailApp.sendEmail({ to: s.email, subject: 'Bill ' + b.month + ' ' + fmtRef_(b.ref) + ': ' + rsN_(b.payable) + ' due ' +
-    (b.dueDate ? nice_(b.dueDate).slice(4) : '') + (changes.length ? ' | RATES CHANGED' : '') + (checks.length ? ' | CHECK' : ''),
+  var arrow = function (pct) { return pct === null || pct === undefined ? '' : pct > 0 ? ' (+' + pct + '%)' : pct < 0 ? ' (' + pct + '%)' : ''; };
+  MailApp.sendEmail({ to: s.email,
+    subject: nick + ' bill ' + b.month + ': ' + rsN_(b.payable) + ' due ' + (b.dueDate ? nice_(b.dueDate).slice(4) : '') +
+      ' | off-peak Rs ' + (cost.off === null ? '?' : cost.off.toFixed(1)) + arrow(cost.offPct) +
+      ', peak Rs ' + (cost.peak === null ? '?' : cost.peak.toFixed(1)) + arrow(cost.peakPct) + (checks.length ? ' | CHECK' : ''),
     body: L.join('\n') });
 }
 
@@ -1282,33 +1359,35 @@ function uploadUrl_(s) { return (s.pageUrl || '').replace(/#.*$/, '') + '#bill';
 /** From the reminder day, every other morning: which meters have no bill for this month yet. */
 function billReminder_() {
   var s = settings_();
-  if (!s.email || !s.remindDay) return;
-  var today = today_(), day = +today.slice(8, 10), month = today.slice(0, 7);
-  if (day < s.remindDay || (day - s.remindDay) % 2 || s.lastReminder === today) return;
-  var missing = missingBills(readBills_(), month);
-  if (!missing.length) return;
-  var L = ['This month\'s electricity bill' + (missing.length > 1 ? 's are' : ' is') + ' not uploaded yet.', ''];
-  L.push('1. Open ' + s.billSite);
-  L.push('2. Paste the reference number (press and hold to copy):');
-  missing.forEach(function (m) { L.push(''); L.push('   ' + m.ref); L.push('   (' + fmtRef_(m.ref) + (m.meterNo ? ', meter ' + m.meterNo : '') + ')'); });
+  if (!s.email || !s.remind) return;
+  var today = today_();
+  if (s.lastReminder === today) return;
+  var acc = accounts_();
+  // Each meter's next bill is expected a month after its last one was issued; remind every other day from then.
+  var due = nextBills(readBills_(), today).filter(function (n) { return n.due && dayDiff(n.expected, today) % 2 === 0; });
+  if (!due.length) return;
+  var L = ['These electricity bills should be out by now and are not uploaded yet:', ''];
+  due.forEach(function (m) {
+    L.push(nickFor_(acc, m.ref, m.meterNo) + ' (expected ' + nice_(m.expected) + ')');
+    L.push('   ' + m.ref + '   <- press and hold to copy');
+    L.push('');
+  });
+  L.push('1. Open ' + s.billSite + ' and paste the reference number.');
+  L.push('2. Download the bill as PDF.');
+  L.push('3. Upload it here: ' + uploadUrl_(s));
   L.push('');
-  L.push('3. Download the bill as PDF, then upload it here: ' + uploadUrl_(s));
-  L.push('');
-  L.push('Reminders stop once every bill for ' + month + ' is uploaded. Change the day in Settings > Bill reminder from day.');
-  MailApp.sendEmail({ to: s.email, subject: 'Electricity bill' + (missing.length > 1 ? 's' : '') + ' to upload: ' +
-    missing.map(function (m) { return fmtRef_(m.ref); }).join(', '), body: L.join('\n') });
+  L.push('Reminders for a meter stop once its new bill is uploaded. Turn them off in Settings > Bill reminders.');
+  MailApp.sendEmail({ to: s.email, subject: 'Bill to upload: ' + due.map(function (m) { return nickFor_(acc, m.ref, m.meterNo); }).join(', '),
+    body: L.join('\n') });
   setSetting_('Last bill reminder', today);
 }
 
 /** One line per reference: latest bill, for the sidebar and the page. */
 function billSummary_() {
-  var latest = {};
-  readBills_().forEach(function (b) { if (!latest[b.ref] || b.month > latest[b.ref].month) latest[b.ref] = b; });
-  var month = today_().slice(0, 7);
-  return Object.keys(latest).sort().map(function (r) {
-    var b = latest[r];
-    return { ref: r, refShow: fmtRef_(r), meterNo: b.meterNo, month: b.month, payable: b.payable, due: b.dueDate,
-      pdf: b.pdf || '', thisMonth: b.month >= month };
+  var acc = accounts_(), today = today_();
+  return nextBills(readBills_(), today).map(function (n) {
+    return { ref: n.ref, refShow: fmtRef_(n.ref), meterNo: n.meterNo, nickname: nickFor_(acc, n.ref, n.meterNo),
+      month: n.lastMonth, expected: n.expected, due: n.due };
   });
 }
 
@@ -1317,10 +1396,9 @@ function showBills() {
   var s = settings_(), list = billSummary_();
   var esc = function (x) { return String(x === undefined || x === null ? '' : x).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
   var rows = list.map(function (b) {
-    return '<div class="b"><div class="r">' + esc(b.refShow) + '</div>' +
-      '<div class="m">Meter ' + esc(b.meterNo) + ' &middot; last bill ' + esc(b.month) + (b.thisMonth ? ' &#10003;' : ' &middot; <b>this month not uploaded</b>') + '</div>' +
-      '<button onclick="cp(\'' + esc(b.ref) + '\', this)">Copy reference</button>' +
-      (b.pdf ? ' <a href="' + esc(b.pdf) + '" target="_blank">Last PDF</a>' : '') + '</div>';
+    return '<div class="b"><b>' + esc(b.nickname) + '</b><div class="r">' + esc(b.refShow) + '</div>' +
+      '<div class="m">Last bill ' + esc(b.month) + ' &middot; next expected ' + esc(b.expected) + (b.due ? ' &middot; <b>due now</b>' : '') + '</div>' +
+      '<button onclick="cp(\'' + esc(b.ref) + '\', this)">Copy reference</button></div>';
   }).join('');
   var html = '<style>body{font:14px system-ui,sans-serif;margin:12px}a{color:#0f5c55}.b{border-bottom:1px solid #ddd;padding:10px 0}' +
     '.r{font:600 18px ui-monospace,monospace;letter-spacing:.03em}.m{color:#555;margin:3px 0 6px}button{font:inherit;padding:6px 10px;cursor:pointer}' +
@@ -1329,6 +1407,7 @@ function showBills() {
     '<p>2. Copy a reference, paste it on the site, download the PDF.</p>' +
     '<a class="go" href="' + esc(uploadUrl_(s)) + '" target="_blank">3. Upload the PDFs</a>' +
     (rows || '<p>No bills yet. Upload the first one and its reference shows here.</p>') +
+    '<p style="color:#555">Nicknames can be changed in the Bill Accounts tab.</p>' +
     '<script>function cp(t,b){var a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();' +
     'try{document.execCommand("copy");b.textContent="Copied";}catch(e){b.textContent=t;}a.remove();' +
     'if(navigator.clipboard)navigator.clipboard.writeText(t).catch(function(){});setTimeout(function(){b.textContent="Copy reference";},2000);}</script>';
@@ -1411,5 +1490,6 @@ if (typeof module !== 'undefined') {
     typicalFor: typicalFor, analysisRows: analysisRows, statusFor: statusFor, addMonths: addMonths, addDays: addDays,
     periodFor: periodFor, valueAt: valueAt, billsSwapped: billsSwapped, unitRates: unitRates,
     costReport: costReport, emailText: emailText, parseBill: parseBill, parseBillQR: parseBillQR,
-    rateChanges: rateChanges, planningRates: planningRates, missingBills: missingBills };
+    rateChanges: rateChanges, planningRates: planningRates, missingBills: missingBills, nextBills: nextBills,
+    unitCostChange: unitCostChange, costLine_: costLine_ };
 }

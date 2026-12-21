@@ -61,9 +61,11 @@ Bills are kept in the **Bills** tab (every figure on the bill, one row per bill)
 
 Monthly routine (about 2 minutes):
 
-1. From the 20th, a reminder email lists the reference numbers still missing for the month. The sheet's menu **Meter Log > Bills: download and upload** shows the same list with Copy buttons, and the entry page has it under **Upload electricity bills**.
+1. Each meter's next bill is expected one month after its last bill's issue date. From that day, a reminder email goes out every other morning until that bill is uploaded. The sheet's menu **Meter Log > Bills: download and upload** shows the reference numbers with Copy buttons, and the entry page has them under **Upload electricity bills**.
 2. Open https://bill.pitc.com.pk/iescobill, paste a reference number, download the bill as PDF.
-3. On the entry page tap **Upload electricity bills > Choose bill PDFs**. Each bill is read on the phone (text plus the QR code, which holds the full charges breakdown), shown for checking, and saved when you press **Save bill**.
+3. On the entry page (phone or computer) tap **Upload electricity bills > Choose bill PDFs**. Each bill is read on the device (text plus the QR code, which holds the full charges breakdown), shown for checking, and saved when you press **Save bill**. Give each meter a nickname the first time; the PDF is saved in Drive as "<nickname> - <month> - <reference>.pdf", whatever the downloaded file was called. Nicknames live in the **Bill Accounts** tab.
+
+The bill email and the check screen show the **cost of one off-peak and one peak unit with everything included** (rate, surcharges, fuel adjustment, taxes) and how it moved since that meter's last bill, plus the fixed monthly charge.
 
 After each bill the sheet sets the rates in Settings (peak and off-peak rate, surcharges, fuel adjustment, tax %, fixed charge per kW) to the **highest value over the last 6 bill months**, so cost estimates stay on the safe side, and emails what changed. Settings > *Bills used for estimates* changes the 6; *Update rates from bills* = no stops the automatic update.
 

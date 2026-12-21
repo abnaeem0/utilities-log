@@ -538,8 +538,9 @@ function loadRefs(){
     if (!j.bills.length){ box.textContent = 'Reference numbers appear here after the first bill is uploaded.'; return; }
     j.bills.forEach(function(b){
       var row = el('div', 'refrow'), left = el('div');
+      left.appendChild(el('div', '', b.nickname || ('Meter ' + b.meterNo)));
       left.appendChild(el('div', 'r', b.refShow));
-      left.appendChild(el('div', 'small', 'Meter ' + b.meterNo + ' · ' + (b.thisMonth ? 'this month uploaded ✓' : 'last bill ' + monthName(b.month))));
+      left.appendChild(el('div', 'small', b.due ? 'New bill due since ' + nice(b.expected) : 'Next bill around ' + (b.expected ? nice(b.expected) : '?')));
       var btn = el('button', '', 'Copy'); btn.type = 'button';
       btn.addEventListener('click', function(){
         var done = function(){ btn.textContent = 'Copied'; setTimeout(function(){ btn.textContent = 'Copy'; }, 2000); };
@@ -555,24 +556,32 @@ function billCard(file){
   $('bq').appendChild(card);
   var got = null;
   return readBill(file).then(function(r){ got = r; st.textContent = 'Checking…'; return api('billParse', {tokens: r.tokens, qr: r.qr}); }).then(function(j){
-    var b = j.bill; card.textContent = '';
+    var b = j.bill, c = j.cost || {}; card.textContent = '';
     card.appendChild(el('h3', '', monthName(b.month) + ' · ' + b.ref));
-    var t = el('table'), add = function(k, v){ var tr = t.insertRow(); tr.insertCell().textContent = k; tr.insertCell().textContent = v; };
-    add('Meter', b.meterNo + (b.mf !== 1 ? ' (MF ' + b.mf + ')' : ''));
-    add('Read on / due', (b.readDate ? nice(b.readDate) : '?') + ' / ' + (b.dueDate ? nice(b.dueDate) : '?'));
-    add('Payable by due date', rs(b.payable));
+    var nl = el('label', 'small'); nl.textContent = 'Nickname for this meter (used in the file name)';
+    var nick = document.createElement('input'); nick.value = j.nickname || ''; nick.placeholder = 'e.g. Park Road solar';
+    nick.style.cssText = 'width:100%;font:inherit;padding:10px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);margin:4px 0 8px';
+    nl.appendChild(nick); card.appendChild(nl);
+    var t = el('table'), add = function(k, v, cls){ var tr = t.insertRow(); tr.insertCell().textContent = k; var td = tr.insertCell(); td.textContent = v; if (cls) td.className = cls; };
+    var unit = function(now, before, pct){
+      if (now === null || now === undefined) return ['—', ''];
+      var txt = 'Rs ' + now.toFixed(2);
+      if (before !== null && before !== undefined && pct !== null && pct !== undefined) txt += pct > 0 ? '  ▲ ' + pct + '%' : pct < 0 ? '  ▼ ' + (-pct) + '%' : '  same';
+      return [txt, pct > 0 ? 'bad' : ''];
+    };
+    add('Payable by ' + (b.dueDate ? nice(b.dueDate) : 'due date'), rs(b.payable));
     add('Units off-peak / peak', b.unitsOff + ' / ' + b.unitsPeak);
-    if (b.netMeter) add('Solar export (meter)', 'off-peak ' + b.expOff + ', peak ' + b.expPeak);
-    add('Rates off-peak / peak', b.offRate + ' / ' + b.peakRate);
-    add('F.C. + QTA per unit', (b.fcPerUnit === '' ? '—' : (+b.fcPerUnit).toFixed(2) + ' + ' + (+b.qtaPerUnit).toFixed(2)));
-    add('Fuel adjustment per unit', b.ffcaPerUnit === '' ? '—' : (+b.ffcaPerUnit).toFixed(2));
-    add('Tax % / fixed per kW', b.taxPct + '% / ' + b.perKw + ' × ' + b.billedKw + ' kW');
-    add('All-in per unit off-peak / peak', b.allInOff + ' / ' + b.allInPeak);
+    if (b.netMeter) add('Solar exported (units)', b.exportOffUnits + ' / ' + b.exportPeakUnits);
+    var u1 = unit(c.off, c.prevOff, c.offPct), u2 = unit(c.peak, c.prevPeak, c.peakPct);
+    add('Cost per off-peak unit, all-in', u1[0], u1[1]);
+    add('Cost per peak unit, all-in', u2[0], u2[1]);
+    if (b.fixed) add('Fixed monthly charge + tax', rs(b.fixed * (1 + (+b.taxPct || 0) / 100)));
     card.appendChild(t);
+    card.appendChild(el('p', 'small', c.prevMonth ? 'Arrows compare with this meter’s ' + monthName(c.prevMonth) + ' bill. All-in = rate, surcharges, fuel adjustment and taxes.' :
+      'First bill on file for this meter. All-in = rate, surcharges, fuel adjustment and taxes.'));
     if (!b.hasQr) card.appendChild(el('p', 'bad small', 'The QR code could not be read, so only the printed totals will be saved.'));
     if (j.exists) card.appendChild(el('p', 'small', 'This bill is already uploaded. Saving replaces it.'));
-    var list = function(title, items, cls){ if (!items.length) return; card.appendChild(el('div', cls, title)); var ul = el('ul', cls); items.forEach(function(x){ ul.appendChild(el('li', '', x)); }); card.appendChild(ul); };
-    list('Changed since this meter’s last bill:', j.changes, 'chg');
+    var list = function(title, items, cls){ if (!items || !items.length) return; card.appendChild(el('div', cls, title)); var ul = el('ul', cls); items.forEach(function(x){ ul.appendChild(el('li', '', x)); }); card.appendChild(ul); };
     list('Please check:', j.checks, 'bad');
     var row = el('div', 'row'), skip = el('button', '', 'Skip'), save = el('button', '', 'Save bill');
     skip.type = save.type = 'button'; save.style.cssText = 'background:var(--accent);color:var(--accent-ink);border-color:var(--accent)';
@@ -581,11 +590,10 @@ function billCard(file){
       skip.onclick = function(){ card.remove(); done(); };
       save.onclick = function(){
         save.disabled = skip.disabled = true; save.textContent = 'Saving…';
-        api('billSave', {tokens: got.tokens, qr: got.qr, data: got.data, name: file.name}).then(function(s){
-          row.remove();
-          var ok = el('div', 'msg ok', 'Saved ✓' + (s.replaced ? ' (replaced the earlier copy)' : '')); card.appendChild(ok);
-          list('Settings updated:', s.updated, 'small');
-          if (s.missing.length) card.appendChild(el('p', 'small', 'Still to upload this month: ' + s.missing.join(', ')));
+        api('billSave', {tokens: got.tokens, qr: got.qr, data: got.data, name: file.name, nickname: nick.value.trim()}).then(function(s){
+          row.remove(); nick.disabled = true;
+          var ok = el('div', 'msg ok', 'Saved ✓' + (s.replaced ? ' (replaced the earlier copy)' : '') + (s.fileName ? '  as “' + s.fileName + '”' : '')); card.appendChild(ok);
+          if (s.missing && s.missing.length) card.appendChild(el('p', 'small', 'Also due now: ' + s.missing.join(', ')));
           loadRefs(); done();
         }).catch(function(e){ save.disabled = skip.disabled = false; save.textContent = 'Save bill'; if (e.message !== 'key') card.appendChild(el('p', 'bad small', 'Not saved: ' + e.message)); });
       };
