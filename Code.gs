@@ -28,8 +28,8 @@ var LAYOUTS = {
       { key: 'hio', label: 'Import off-peak', code: '1.8.2', tou: 'off', dir: 'imp' },
       { key: 'hep', label: 'Export peak', code: '2.8.1', tou: 'peak', dir: 'exp', quiet: true },
       { key: 'heo', label: 'Export off-peak', code: '2.8.2', tou: 'off', dir: 'exp' }], pairs: [[0, 1], [2, 3]] },
-    // The marquee screen shows 1.8.x (import), 2.8.x (export) and 15.8.x (both added). Bills match 15.8.x.
-    { where: 'Marquee meter, towards the building', regs: [{ key: 'mp', label: 'Peak', code: '15.8.1', tou: 'peak', dir: 'imp' }, { key: 'mo', label: 'Off-peak', code: '15.8.2', tou: 'off', dir: 'imp' }], pairs: [[0, 1]] }
+    // The marquee screen shows 1.8.x (import), 2.8.x (export) and 15.8.x (both added). Owner chose import (1.8.x).
+    { where: 'Marquee meter, towards the building', regs: [{ key: 'mp', label: 'Peak', code: '1.8.1', tou: 'peak', dir: 'imp' }, { key: 'mo', label: 'Off-peak', code: '1.8.2', tou: 'off', dir: 'imp' }], pairs: [[0, 1]] }
   ] }
 };
 
