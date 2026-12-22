@@ -32,6 +32,7 @@ Meter logging for Embassy Lodge. Reception types daily meter readings into a pho
 
 ## Rules
 
+- This repo is PUBLIC (GitHub Pages). No account/reference/consumer numbers, names or bill PDFs here; reports with those go in private Claude docs, linked from PLAN.md.
 - Readings and occupancy are private: nothing in this repo holds data. The page only talks to the sheet with the access key.
 - Ease of use for reception comes first. Run decisions past the owner.
 - Bill estimates: prefer overestimating (higher fixed charge and fuel surcharge).

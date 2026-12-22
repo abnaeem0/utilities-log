@@ -500,7 +500,7 @@ function parseBillQR(qr) {
       return;
     }
     out[sec] = out[sec] || {};
-    // 'DIVISION NAME:ISLAMABAD-ICONSUMER ID: 2140058597' holds two fields on one line
+    // 'DIVISION NAME:ISLAMABAD-ICONSUMER ID: 1234567890' holds two fields on one line
     s.split(/(?=CONSUMER ID:)/).forEach(function (part) {
       var k = part.match(/^([^:]+):\s*(.*)$/);
       if (k) out[sec][k[1].trim().toUpperCase()] = k[2].trim();
