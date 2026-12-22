@@ -28,7 +28,8 @@ var LAYOUTS = {
       { key: 'hio', label: 'Import off-peak', code: '1.8.2', tou: 'off', dir: 'imp' },
       { key: 'hep', label: 'Export peak', code: '2.8.1', tou: 'peak', dir: 'exp', quiet: true },
       { key: 'heo', label: 'Export off-peak', code: '2.8.2', tou: 'off', dir: 'exp' }], pairs: [[0, 1], [2, 3]] },
-    { where: 'Marquee meter, towards the building', regs: [{ key: 'mp', label: 'Peak', code: 'no. 5', tou: 'peak', dir: 'imp' }, { key: 'mo', label: 'Off-peak', code: 'no. 6', tou: 'off', dir: 'imp' }], pairs: [[0, 1]] }
+    // The marquee screen shows 1.8.x (import), 2.8.x (export) and 15.8.x (both added). Bills match 15.8.x.
+    { where: 'Marquee meter, towards the building', regs: [{ key: 'mp', label: 'Peak', code: '15.8.1', tou: 'peak', dir: 'imp' }, { key: 'mo', label: 'Off-peak', code: '15.8.2', tou: 'off', dir: 'imp' }], pairs: [[0, 1]] }
   ] }
 };
 
@@ -822,8 +823,11 @@ function timeStr_(v) {
 /** Adds the 'Time read' and 'First saved at' columns to a sheet made by an older version. */
 function ensureCols_() {
   var sh = ss_().getSheetByName(TAB.R), head = head_(), n = head.length - 8;
-  if (sh.getLastRow() < 2) { // no readings yet: the header follows the layout
-    if (sh.getLastColumn() > head.length) sh.getRange(1, head.length + 1, 1, sh.getLastColumn() - head.length).clearContent();
+  var cur = sh.getRange(1, 1, 1, head.length).getDisplayValues()[0];
+  var sameShape = String(cur[n + 2]) === head[n + 2]; // 'Rooms occupied' sits where this layout expects it
+  if (sh.getLastRow() < 2 || (sameShape && cur.join('|') !== head.join('|'))) {
+    // No readings yet, or only labels changed: the header follows the layout
+    if (sh.getLastRow() < 2 && sh.getLastColumn() > head.length) sh.getRange(1, head.length + 1, 1, sh.getLastColumn() - head.length).clearContent();
     sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setWrap(true);
   } else if (String(sh.getRange(1, n + 7).getValue()) !== head[n + 6]) {
     sh.getRange(1, n + 7, 1, 2).setValues([[head[n + 6], head[n + 7]]]).setFontWeight('bold').setWrap(true);
