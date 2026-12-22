@@ -16,6 +16,7 @@ Next (in order unless re-prioritised)
 5. Move location defaults (G-6 meter numbers etc.) out of the code
 
 Later
+- Device tracking (owner, 22 Dec 2026: later, fine for now). Start with device names: each device names itself on setup, every save carries it (Saved by column, Devices tab with last seen). Later, if needed, a separate link per device so one lost phone can be switched off without re-linking the others.
 - Planning view: each per-unit charge across bills, projected yearly cost at safe rates
 - Solar check: alert when the solar meter exports nothing (Dec 2026 bill: zero export)
 - Cost per occupied room report (monthly), using bills + occupancy
