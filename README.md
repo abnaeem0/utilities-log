@@ -112,3 +112,5 @@ To drop the second branch, set Settings > Pages > Source to `main` / root in the
 ## Meter display numbers
 
 On both meters the display cycles through numbered screens. Screen **5** is the peak reading and screen **6** is the off-peak reading. The entry page shows these numbers next to each box.
+
+The Park Road meter shows many more codes. `meter-order.html` lists them in order, with how many are left until 1.8. It opens on a phone and prints on one A4 page.

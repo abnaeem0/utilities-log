@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Meter display order</title>
+<style>
+@page{size:A4;margin:12mm}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:640px;padding:16px;background:#fff;color:#1c2422;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1{font-size:24px;margin:0 0 8px}
+p{margin:0 0 10px}
+table{width:100%;border-collapse:collapse;margin:12px 0;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #d9d6ce}
+tbody th{font-size:19px}
+small{font-size:13px;font-weight:400}
+.want td,.want th{background:#0f5c55;color:#fff;font-weight:700}
+.solar td,.solar th{background:#fff3d6;font-weight:700}
+@media print{body{max-width:none;padding:0;font-size:12pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}td,th{padding:3px 8px}}
+</style>
+</head>
+<body>
+<h1>Electricity meter: display order</h1>
+<p><strong>The reading we want is 1.8.</strong> On the solar meter, also write down <strong>2.8</strong>, which comes right after it.</p>
+<p>The meter changes screens by itself and we can't press its button. Find the code you see now and wait for 1.8. One full cycle takes <strong>3 minutes 50 seconds</strong>, so that is the longest you will wait.</p>
+<p>Most codes show a few screens in a row, such as 1.8.1, then 1.8.2.</p>
+<table>
+<thead><tr><th>Step</th><th>Code on screen</th><th>Codes until 1.8</th></tr></thead>
+<tbody>
+<tr><td>1</td><th scope="row">0.9 <small>time, then date</small></th><td>2</td></tr>
+<tr><td>2</td><th scope="row">15.8</th><td>1: get ready</td></tr>
+<tr class="want"><td>3</td><th scope="row">1.8</th><td>WRITE IT DOWN</td></tr>
+<tr class="solar"><td>4</td><th scope="row">2.8</th><td>SOLAR METER: WRITE IT DOWN TOO <small>(20)</small></td></tr>
+<tr><td>5</td><th scope="row">128.8</th><td>19</td></tr>
+<tr><td>6</td><th scope="row">3.8</th><td>18</td></tr>
+<tr><td>7</td><th scope="row">4.8</th><td>17</td></tr>
+<tr><td>8</td><th scope="row">15.6</th><td>16</td></tr>
+<tr><td>9</td><th scope="row">1.6</th><td>15</td></tr>
+<tr><td>10</td><th scope="row">2.6</th><td>14</td></tr>
+<tr><td>11</td><th scope="row">15.2</th><td>13</td></tr>
+<tr><td>12</td><th scope="row">1.2</th><td>12</td></tr>
+<tr><td>13</td><th scope="row">2.2</th><td>11</td></tr>
+<tr><td>14</td><th scope="row">0.1</th><td>10</td></tr>
+<tr><td>15</td><th scope="row">13.24</th><td>9</td></tr>
+<tr><td>16</td><th scope="row">15.7</th><td>8</td></tr>
+<tr><td>17</td><th scope="row">1.7</th><td>7</td></tr>
+<tr><td>18</td><th scope="row">2.7</th><td>6</td></tr>
+<tr><td>19</td><th scope="row">Reset</th><td>5</td></tr>
+<tr><td>20</td><th scope="row">9.6.1</th><td>4</td></tr>
+<tr><td>21</td><th scope="row">96.1</th><td>3</td></tr>
+</tbody>
+</table>
+<p>After step 21, the meter goes back to step 1.</p>
+<p><strong>Don't mix these up:</strong> 15.8, 128.8, 1.6, 1.2 and 1.7 look similar to 1.8.</p>
+</body>
+</html>
