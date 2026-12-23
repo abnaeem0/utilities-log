@@ -8,7 +8,7 @@ Meter logging for Embassy Lodge. Reception types daily meter readings into a pho
 | --- | --- | --- |
 | `index.html` | Entry page (GitHub Pages) | push `main`, then `main:gh-pages` |
 | `Code.gs` | Google Sheet backend (Apps Script) | paste into the sheet's Apps Script, Deploy > Manage deployments > New version |
-| `meter-order.html` | Printable order of the Park Road meter's display codes, for whoever reads it. No data | with `index.html` |
+| `meter-order.html` | Printable order of the display codes on both Park Road meters (same model), for whoever reads them. No data | with `index.html` |
 | `manifest.webmanifest`, `icon-*.png` | Home-screen install | with `index.html` |
 | `vendor/` | pdf.js 4.10.38 and jsQR 1.4.0 (bill upload) | with `index.html` |
 | `README.md` | Setup and daily use, for people | — |
